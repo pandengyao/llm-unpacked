@@ -1,0 +1,37 @@
+---
+// 页尾的“上一个 / 下一个”：读完一页，顺着目录往下读。顺序来自 nav.ts，不在页面里手写。
+import { neighbors, type SectionId } from '../../data/nav';
+import { rich } from '../../lib/rich';
+import { getCollection } from 'astro:content';
+import { partById } from '../../data/parts';
+interface Props { section: SectionId; id: string }
+const { section, id } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const { prev, next } = neighbors(section, id);
+// 写好完整讲解的页：跨入口列出来，读者可以在它们之间顺着读；模型页不算
+const readyIds = (await getCollection('topics')).map((e: any) => e.id.replace(/^zh\//, ''));
+const isReady = (x?: { id: string }) => section === 'models' || (!!x && readyIds.includes(x.id));
+const others = readyIds.filter((r) => r !== id && partById[r]);
+---
+{(prev || next) && (
+  <nav class="pn" aria-label="上一个和下一个">
+    {prev ? <a class="pn-a prev" href={`${base}${prev.href}`}><span class="pn-k">← 上一个 · {prev.group}{!isReady(prev) && ' · 简短回答'}</span><span class:list={['pn-t', { soon: !isReady(prev) }]} set:html={rich(prev.label)} /></a> : <span />}
+    {next ? <a class="pn-a next" href={`${base}${next.href}`}><span class="pn-k">{!isReady(next) && '简短回答 · '}{next.group} · 下一个 →</span><span class:list={['pn-t', { soon: !isReady(next) }]} set:html={rich(next.label)} /></a> : <span />}
+  </nav>
+)}
+{others.length > 0 && (
+  <p class="ready-row">已写好完整讲解：{others.map((r, i) => <>{i > 0 && <span class="sep">·</span>}<a href={`${base}${r}/`} set:html={rich(partById[r].name)} /></>)}</p>
+)}
+<style>
+  .pn { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 3rem; }
+  .pn-a { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: var(--r-md); transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+  .pn-a:hover { border-color: color-mix(in srgb, var(--ink) 28%, var(--line)); background: var(--surface); }
+  .next { text-align: right; }
+  .pn-k { font-size: 0.75rem; color: var(--soft); }
+  .pn-t { font-size: 0.98rem; font-weight: 600; color: var(--ink); }
+  .pn-t.soon { font-weight: 500; color: var(--soft); }
+  .ready-row { margin: 1rem 0 0; font-size: 0.82rem; color: var(--soft); }
+  .ready-row a { color: var(--ink); font-weight: 550; }
+  .ready-row a:hover { color: var(--brand); }
+  .ready-row .sep { margin: 0 0.5rem; color: var(--faint); }
+</style>

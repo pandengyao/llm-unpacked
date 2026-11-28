@@ -1,0 +1,122 @@
+<script lang="ts">
+  // 贪心解码为什么会转圈：Qwen3-0.6B-Base 从同一个开头生成 160 个 token，贪心一次、按 Qwen3 推荐的非思考模式设置采样三次。
+  // 数据是实测（scripts/sampling/greedy_loop.py 生成，loop_export.py 切回 token），float32，CPU。
+  // 红底的 token：以它结尾的连续 4 个 token 在前面已经出现过，也就是在重复前文。
+  //   读数 = 红底 token 数 / 生成的 token 数（160），和红底由同一份生成时的 token ids 算出。
+  // 右边的小图只对“书店”的贪心结果画：末尾 10 个 token 一圈的循环，每转一圈，模型给这一圈的平均概率。
+  // 换开头是换一组数据，整体淡换；换一次生成也淡换。
+  import { fade } from 'svelte/transition';
+  import { t } from '../../lib/motion';
+  import data from './sampling-loop.json';
+
+  const rows = data.rows;
+  const runLabel: Record<string, string> = { greedy: '贪心', s0: '采样第 1 次', s1: '采样第 2 次', s2: '采样第 3 次' };
+  let pi = $state(0);
+  let run = $state('greedy');
+  let row = $derived(rows[pi]);
+  let cur = $derived(row.runs.find((r) => r.id === run)!);
+  let laps = $derived(row.loopMeanP.slice(0, 10));
+  // 右边的小图只属于“书店”的贪心结果；切到别的结果时清空柱子，写明这一项没有算，免得把旧图当成当前结果的统计
+  let lapsOn = $derived(run === 'greedy' && laps.length > 0);
+  let lapsOff = $derived(run !== 'greedy' ? '当前是采样结果：这一项只对贪心结果算' : '这个开头的贪心结果末尾不是严格的短循环，没有算');
+  const show = (w: string) => w.replace(/\n/g, '↵');
+  const pct = (x: number) => (x * 100).toFixed(1);
+  let note = $derived.by(() => {
+    if (run === 'greedy') {
+      return laps.length
+        ? `贪心：每一步都选第一名。转进“我读了两遍，感觉非常有趣，”以后就出不来了，${cur.n} 个 token 里有 ${cur.hits} 个在重复前文。`
+        : `贪心：第一段故事讲完，又从“有一天”开始一字不差地讲了一遍，${cur.n} 个 token 里有 ${cur.hits} 个在重复前文。`;
+    }
+    const r = cur.rep4;
+    const head = `采样（温度 0.7、top-p 0.8、top-k 20）`;
+    if (r > 0.6) return `${head}也会转圈：这一次 ${cur.n} 个 token 里有 ${cur.hits} 个在重复前文。采样降低了转圈的机会，但不能保证避免。`;
+    if (r > 0.3) return `${head}：这一次 ${cur.n} 个 token 里有 ${cur.hits} 个在重复前文，重复的片段不少，但没有锁死在同一圈里。`;
+    return `${head}：这一次 ${cur.n} 个 token 里只有 ${cur.hits} 个在重复前文。每一步按概率抽，偶尔抽到第二、三名，就离开了上一圈的轨道。`;
+  });
+</script>
+
+<figure class="figure loop">
+  <div class="figure-body">
+    <div class="bar-row">
+      <div class="grp" role="radiogroup" aria-label="开头">
+        {#each rows as r, i}<button type="button" class="tab" role="radio" aria-checked={pi === i} onclick={() => (pi = i)}>{r.prompt}……</button>{/each}
+      </div>
+    </div>
+    <div class="modes" role="radiogroup" aria-label="怎么生成">
+      {#each row.runs as r}<button type="button" class="chip-btn" role="radio" aria-checked={run === r.id} onclick={() => (run = r.id)}>{runLabel[r.id]}</button>{/each}
+    </div>
+
+    <div class="body">
+      {#key pi + run}
+        <p class="text" in:fade={t(2)}><span class="prompt">{row.prompt}</span>{#each cur.toks as [w, rep]}<span class:rep={rep}>{show(w as string)}</span>{/each}</p>
+      {/key}
+      <div class="laps" class:off={!lapsOn}>
+        <p class="lt">同一圈第几次出现<br />模型给它的平均概率<span class="lsrc">“书店”的贪心结果</span></p>
+        <div class="lap-list">
+          <div aria-hidden={!lapsOn}>
+            {#each Array(10) as _, k}
+              <div class="lap">
+                <span class="ln num">{k + 1}</span>
+                <span class="lane"><span class="lb" style="width: {lapsOn ? (laps[k] ?? 0) * 100 : 0}%"></span></span>
+                <span class="lv num">{lapsOn && laps[k] !== undefined ? pct(laps[k]) + '%' : ''}</span>
+              </div>
+            {/each}
+          </div>
+          <p class="lap-off" style="opacity: {lapsOn ? 0 : 1}" aria-hidden={lapsOn}>{lapsOff}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="readout">
+      <div class="stat">
+        <span class="v num" class:bad={cur.rep4 > 0.5}>{pct(cur.rep4)}<small>%</small></span>
+        <span class="k">在重复前文的 token（红底）</span>
+        <span class="k2">{cur.n} 个 token 里 {cur.hits} 个：以它结尾的 4 个 token 前面出现过</span>
+      </div>
+      <div class="stat">
+        <span class="v num">{laps.length && run === 'greedy' ? `${pct(laps[0])}% → ${pct(laps[laps.length - 1])}%` : '—'}</span>
+        <span class="k">循环第 1 圈 → 第 {laps.length || 10} 圈的平均概率</span>
+        <span class="k2">{lapsOn ? '只对“书店”的贪心结果算：每转一圈，模型对这一圈更有把握' : lapsOff}</span>
+      </div>
+      {#key pi + run}<p class="state" in:fade={t(2)}>{note}</p>{/key}
+    </div>
+  </div>
+  <figcaption class="caption">
+    Qwen3-0.6B-Base 实测（float32），每次生成 160 个 token，不提前停。采样用 Qwen3 模型卡给非思考模式的推荐设置：温度 0.7、top-p 0.8、top-k 20，随机种子 0、1、2。红底是在重复前文的 token，读数是红底 token 占全部 160 个的比例。“平均概率”是模型给这一圈里每个 token 的概率取平均，做法同 Holtzman 等 2019（arXiv 1904.09751）图 4。只跑了两个开头、各三次采样，不能代表转圈的频率。↵ 是换行。
+  </figcaption>
+</figure>
+
+<style>
+  .bar-row { display: flex; justify-content: center; margin-bottom: 0.7rem; }
+  .grp { display: flex; gap: 0.2rem; flex-wrap: wrap; justify-content: center; }
+  .tab { font: inherit; font-family: var(--font-serif); font-size: 0.86rem; min-height: 32px; padding: 0 0.8rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--soft); cursor: pointer; transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+  .tab:hover { color: var(--ink); background: var(--wash); }
+  .tab[aria-checked='true'] { color: var(--ink); background: var(--wash); border-color: var(--line); }
+  .modes { display: flex; justify-content: center; gap: 0.4rem; flex-wrap: wrap; }
+
+  .body { max-width: 46rem; margin: 1.3rem auto 0; display: grid; grid-template-columns: 1fr 13rem; gap: 1.6rem; align-items: start; }
+  .text { margin: 0; font-family: var(--font-serif); font-size: 0.92rem; line-height: 1.85; color: var(--text); min-height: calc(1.85em * 9); word-break: break-all; }
+  .prompt { color: var(--soft); }
+  .rep { background: color-mix(in srgb, var(--c-bad) 18%, transparent); color: var(--c-bad-ink); }
+  .laps { transition: opacity var(--dur-2) var(--ease-out); }
+  .lt { margin: 0 0 0.5rem; font-size: 0.74rem; color: var(--soft); line-height: 1.45; }
+  .lsrc { display: block; font-size: 0.68rem; }
+  .lap-list { position: relative; }
+  .lap-list > div { transition: opacity var(--dur-2) var(--ease-out); }
+  .laps.off .lap-list > div { opacity: 0.35; }
+  .lap-off { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; padding: 0 0.6rem; text-align: center; font-size: 0.76rem; line-height: 1.5; color: var(--text); background: color-mix(in srgb, var(--surface) 70%, transparent); transition: opacity var(--dur-2) var(--ease-out); pointer-events: none; }
+  .lap { display: grid; grid-template-columns: 1.3rem 1fr 3rem; gap: 0.4rem; align-items: center; min-height: 1.35rem; }
+  .ln { font-size: 0.72rem; color: var(--soft); text-align: right; }
+  .lane { position: relative; height: 9px; background: var(--fig-fill); border-radius: 2px; }
+  .lb { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fig-ink); border-radius: 2px; transition: width var(--dur-2) var(--ease-out); }
+  .lv { font-size: 0.72rem; color: var(--soft); text-align: right; }
+
+  .readout { max-width: 46rem; margin: 1.1rem auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; row-gap: 0.6rem; align-items: start; }
+  .stat { display: flex; flex-direction: column; }
+  .v { font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; white-space: nowrap; }
+  .v small { font-size: 0.95rem; font-weight: 600; margin-left: 0.2rem; color: var(--soft); letter-spacing: 0; }
+  .v.bad { color: var(--c-bad-ink); }
+  .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
+  .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
+  .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+</style>

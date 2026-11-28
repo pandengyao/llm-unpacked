@@ -1,0 +1,117 @@
+<script lang="ts">
+  // 为什么 q、k、v 要各有一个投影：在真实模型上比较“同一个向量当 q 和 k”和“q、k 各有自己的投影”。
+  // 数据是真的（scripts/attention/attn_export.py）：Qwen3-0.6B-Base，句子“我昨天在书店买了一本小说”，看最后一个词“小说”给前面每个词多少权重。
+  // 句子前面加了一个 <|endoftext|> 当开头（Qwen3 预训练时文档之间的分隔符）：第 4 层起很多权重落在它身上（sink），单独画成斜线柱。
+  //   - 同一个向量：分数 = h·h / √1024，h 是进入注意力层的向量（做过 RMSNorm），没有 q、k 投影。
+  //   - 各有投影：模型自己的 16 个头的权重取平均（RoPE、因果遮罩都在里面）。
+  // 读者动一个量：用哪种打分方式；层数是第二个选择，只用来看这个现象是不是只在某一层才有。
+  import data from './attention-data.json';
+
+  const toks: string[] = data.tokens;
+  const layers = data.layers;                       // layer 从 0 数
+  const stats = data.stats;
+  let mode: 'raw' | 'qkv' = $state('raw');
+  let li = $state(2);                               // 默认第 6 层
+  let L = $derived(layers[li]);
+  let probs = $derived(mode === 'raw' ? L.raw : L.avg);
+  let n = toks.length;
+  // 最大的一个只在真实的词里找（第 0 列是开头标记）
+  let top = $derived(probs.indexOf(Math.max(...probs.slice(1))));
+  let start = $derived(probs[0]);
+  let self = $derived(probs[n - 1]);
+  let st = $derived(stats[L.layer]);
+  const pct = (x: number) => (x * 100 < 0.1 && x > 0 ? '<0.1' : (x * 100).toFixed(1));
+  const pct0 = (x: number) => Math.round(x * 100);
+  let note = $state('');
+  function pick(m: 'raw' | 'qkv', i: number) {
+    const same = mode === m && li === i;
+    const modeChanged = mode !== m;
+    mode = m; li = i;
+    if (!same) note = modeChanged ? 'mode' : 'layer';
+  }
+</script>
+
+<figure class="figure qkv">
+  <div class="figure-body">
+    <div class="pick">
+      <div class="group" role="radiogroup" aria-label="打分方式">
+        <button type="button" class="chip-btn" role="radio" aria-checked={mode === 'raw'} onclick={() => pick('raw', li)}>同一个向量当 q、k</button>
+        <button type="button" class="chip-btn" role="radio" aria-checked={mode === 'qkv'} onclick={() => pick('qkv', li)}>q、k 各有投影（16 个头平均）</button>
+      </div>
+      <div class="group" role="group" aria-label="看哪一层">
+        <span class="lab">第几层</span>
+        {#each layers as l, i}
+          <button type="button" class="ex-btn" aria-pressed={li === i} onclick={() => pick(mode, i)}>第 {l.layer + 1} 层</button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="chart" role="img" aria-label="“小说”对前面各个词的注意力权重，句子里最大的一个是“{toks[top]}”，{pct(probs[top])}%；开头标记 {pct(start)}%">
+      {#each probs as p, i}
+        <div class="col">
+          <div class="track">
+            <span class="pct num" class:peak={i === top} style="bottom: calc({Math.max(p * 100, 0.8)}% + 6px)">{pct(p)}%</span>
+            <div class="bar" class:peak={i === top} class:start={i === 0} style="height: {Math.max(p * 100, 0.8)}%"></div>
+          </div>
+          {#if i === 0}<span class="word soft">开头</span><span class="tag">分隔符</span>{:else}<span class="word">{toks[i]}</span><span class="tag">{i === n - 1 ? '自己' : ''}</span>{/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="readout">
+      <div class="stat">
+        <span class="v num">{pct(self)}<small>%</small></span>
+        <span class="k">“小说”给自己的权重</span>
+        <span class="k2">这一句里，最后一个词对自己的权重</span>
+      </div>
+      <div class="stat">
+        <span class="v num">{pct0(mode === 'raw' ? st.raw_self_top : st.qkv_self_top)}<small>%</small></span>
+        <span class="k">最大权重落在自己身上的位置占比</span>
+        <span class="k2">WikiText-2 的 512 个 token；{mode === 'raw' ? '每个位置算一次' : '16 个头 × 每个位置'}</span>
+      </div>
+      <p class="state">
+        {#if mode === 'raw'}
+          {#if note === 'layer'}换到第 {L.layer + 1} 层：{/if}同一个向量既当 q 又当 k，分数是 h<sub>i</sub>·h<sub>j</sub>，第 i 个词给第 j 个词的分数和第 j 个词给第 i 个词的一样；自己和自己的点积是它的长度平方，在 {pct0(st.raw_self_top)}% 的位置上都是最高的，权重多半落在自己身上。
+        {:else}
+          {#if note === 'layer'}换到第 {L.layer + 1} 层：{/if}q、k 各用自己的投影，“小说”给自己 {pct0(self)}%，句子里最多的给了“{toks[top]}”（{pct0(probs[top])}%）。{#if start > 0.3}另有 {pct0(start)}% 放在开头的分隔符上：没有要找的东西时，权重总得有个去处，这叫 sink。{:else if L.layer === 0}第 1 层的头多半看自己和前一两个词。{/if}
+        {/if}
+      </p>
+    </div>
+  </div>
+
+  <figcaption class="caption">
+    真实数据：Qwen3-0.6B-Base（28 层，每层 16 个 query 头，8 组 K、V），句子“我昨天在书店买了一本小说”，前面加了一个 &lt;|endoftext|&gt; 当开头（预训练时文档之间的分隔符，斜线柱），看最后一个词“小说”。“同一个向量”一栏用进入注意力层的向量 <i>h</i>（已做 RMSNorm）直接算 <i>h</i>·<i>h</i> / √1024，没有 q、k 投影，也没有 RoPE；这是为了对照而做的计算，不是模型实际的前向。“各有投影”一栏是模型自己的权重，16 个头取平均。占比统计用 WikiText-2 测试集前 512 个 token，位置 0 只能看自己，不计入。脚本 scripts/attention/attn_export.py。
+  </figcaption>
+</figure>
+
+<style>
+  .pick { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem; }
+  .lab { font-size: 0.84rem; color: var(--soft); margin-right: 0.4rem; }
+  .ex-btn { font: inherit; font-size: 0.8rem; min-height: 32px; padding: 0 0.7rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
+  .ex-btn:active { transform: scale(0.97); }
+  .ex-btn:hover { color: var(--ink); background: var(--wash); }
+  .ex-btn[aria-pressed='true'] { color: var(--ink); background: var(--wash); border-color: var(--soft); }
+
+  .chart { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0.9rem; max-width: 46rem; margin: 0.5rem auto 0; }
+  .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .track { position: relative; width: 100%; height: 10rem; display: flex; align-items: flex-end; margin-top: 1.3rem; }
+  .pct { position: absolute; left: 0; right: 0; text-align: center; font-size: 0.78rem; color: var(--soft); transition: bottom var(--dur-3) var(--ease-move), color var(--dur-2) var(--ease-out); }
+  .pct.peak { color: var(--ink); }
+  .bar { width: 100%; background: color-mix(in srgb, var(--fig-ink) 22%, var(--surface)); border-radius: 6px 6px 2px 2px; transition: height var(--dur-3) var(--ease-move), background-color var(--dur-2) var(--ease-out); }
+  .bar.peak { background: var(--fig-ink); }
+  .bar.start { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--fig-ink) 40%, var(--surface)) 0 3px, var(--surface) 3px 6px); box-shadow: inset 0 0 0 1px var(--fig-soft); }
+  :global([data-theme='dark']) .bar.peak { background: color-mix(in srgb, var(--fig-ink) 78%, var(--surface)); }
+  .word { font-family: var(--font-serif); font-size: 1.02rem; color: var(--ink); margin-top: 0.7rem; white-space: nowrap; }
+  .word.soft { color: var(--soft); }
+  .tag { font-size: 0.7rem; color: var(--soft); min-height: 1.1em; margin-top: 0.1rem; white-space: nowrap; }
+  i { font-family: 'KaTeX_Math', serif; font-size: 1.08em; }
+
+  .readout { max-width: 46rem; margin: 1.25rem auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; row-gap: 0.6rem; align-items: start; }
+  .stat { display: flex; flex-direction: column; }
+  .v { font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; }
+  .v small { font-size: 0.95rem; font-weight: 600; margin-left: 0.2rem; color: var(--soft); }
+  .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
+  .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
+  .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+</style>

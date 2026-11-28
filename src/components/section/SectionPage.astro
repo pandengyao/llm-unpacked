@@ -1,0 +1,66 @@
+---
+// 入口页（模型结构 / 工程实现）：左侧是这个入口的目录，正文是这个入口的总图和分组卡片墙。
+import Base from '../../layouts/Base.astro';
+import Sidebar from '../common/Sidebar.astro';
+import Catalog from '../home/Catalog.astro';
+import Thumb from '../home/Thumb.astro';
+import Icon from '../common/Icon.astro';
+import { getCollection } from 'astro:content';
+import { sections, type SectionId } from '../../data/nav';
+
+interface Props { section: SectionId }
+const { section } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const sec = sections.find((s) => s.id === section)!;
+const ready = (await getCollection('topics')).map((e: any) => e.id.replace(/^zh\//, ''));
+
+// 工程实现入口的总图：一个请求依次经过的几步
+const pipeline = [
+  { id: 'continuous-batching', label: '调度', note: '请求排队、拼成一批' },
+  { id: 'radix-attention', label: '前缀缓存', note: '开头相同的部分不重算' },
+  { id: 'kv-cache', label: 'KV cache', note: '存在显存、内存或外部存储' },
+  { id: 'flash-attention', label: '注意力算子', note: '少读写显存' },
+  { id: 'speculative-decoding', label: '解码循环', note: '一次多出几个词' },
+];
+---
+<Base title={sec.label} description={sec.tagline} section={section}>
+  <Sidebar slot="sidebar" section={section} current={section} />
+  <main class="page">
+    <header class="page-head">
+      <p class="eyebrow">{sec.label}</p>
+      <h1>{sec.label}总览</h1>
+      <p class="lead">{sec.tagline}</p>
+    </header>
+
+    {section === 'systems' && (
+      <section class="flow" aria-label="一个请求经过的几步">
+        <ol>
+          {pipeline.map((s, i) => (
+            <li>
+              <a href={`${base}${s.id}/`}>
+                <span class="f-thumb"><Thumb id={s.id} /></span>
+                <span class="f-label">{s.label}</span>
+                <span class="f-note">{s.note}</span>
+              </a>
+              {i < pipeline.length - 1 && <span class="f-arrow" aria-hidden="true"><Icon name="ArrowRight" size={16} /></span>}
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+
+    <Catalog groups={sec.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ id: i.id })) }))} ready={ready} cols={4} headingLevel="h2" />
+  </main>
+</Base>
+<style>
+  .flow { margin: 0 0 3rem; padding: 1.5rem 1.25rem; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
+  .flow ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
+  .flow li { position: relative; }
+  .flow a { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.5rem; border-radius: var(--r-md); text-align: center; transition: background-color var(--dur-1) var(--ease-out); }
+  .flow a:hover { background: var(--brand-wash); }
+  .f-thumb { width: 100%; max-width: 12rem; }
+  .f-thumb :global(.aux) { display: none; }
+  .f-label { font-weight: 650; color: var(--ink); font-size: 0.92rem; margin-top: 0.25rem; }
+  .f-note { font-size: 0.78rem; color: var(--soft); }
+  .f-arrow { position: absolute; right: -8px; top: 2.6rem; color: var(--faint); }
+</style>

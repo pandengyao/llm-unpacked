@@ -1,0 +1,12 @@
+---
+// 组件插图：画法在 src/figures/parts.ts，规范见 docs/DESIGN.md 的“插图”一节。
+// 纯 SVG，构建时渲染，不加载脚本。
+import { figure } from '../../figures/parts';
+interface Props { id: string; variant?: string; scale?: number }
+const { id, variant, scale = 1 } = Astro.props;
+---
+<span class="thumb" set:html={figure(id, variant, scale)} />
+<style>
+  .thumb { display: block; line-height: 0; }
+  .thumb :global(svg) { width: 100%; height: auto; display: block; overflow: visible; }
+</style>

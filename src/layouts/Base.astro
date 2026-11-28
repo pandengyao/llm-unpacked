@@ -1,0 +1,367 @@
+---
+// 全站外壳：顶栏（logo、搜索、GitHub、深浅色）+ 三个入口标签。
+// 有左侧目录的页面通过 section 指定当前入口，并把目录放进 sidebar 插槽。
+import 'katex/dist/katex.min.css';
+import '@fontsource-variable/noto-serif-sc';
+import '../styles/global.css';
+import Icon from '../components/common/Icon.astro';
+import Search from '../components/common/Search.svelte';
+import { gists } from '../data/gists';
+// 中文别名，只放读者可能用来搜、但名称和全称里都没有的词
+const aliases: Record<string, string> = {
+  'kv-cache': '缓存 键值缓存', 'attention-scaling': '根号 缩放 除以根号d √d 缩放因子 sdpa scaled_dot_product_attention', gqa: '分组 分组查询', mqa: '多查询 共用', mha: '多头', mla: '潜在 压缩',
+  rope: '旋转 位置编码', yarn: '长上下文 外推', nope: '无位置编码', swa: '滑动窗口', moe: '专家 混合专家', 'expert-parallel': '专家并行',
+  rmsnorm: '残差 归一化', 'qk-norm': '归一化', tokenizer: '分词 切词', embedding: '词向量 嵌入', sampling: '采样 温度',
+  'flash-attention': '算子 显存', 'paged-attention': '分页', 'radix-attention': '前缀缓存 基数树', quantization: '量化 低精度',
+  'speculative-decoding': '投机 草稿', 'continuous-batching': '批处理 调度', 'gated-deltanet': '线性注意力', kda: '线性注意力',
+};
+import { t } from '../i18n';
+import { sections, type SectionId } from '../data/nav';
+import { parts } from '../data/parts';
+import { models, familyName } from '../data/models';
+import { getCollection } from 'astro:content';
+
+interface Props { title?: string; description?: string; section?: SectionId | null; toc?: boolean }
+const { title, description, section = null } = Astro.props;
+const s = t('zh');
+const base = import.meta.env.BASE_URL;
+const hasSidebar = Astro.slots.has('sidebar');
+// 页面可以明确说有没有目录：条件渲染的 slot 在 slots.has 里仍然算“有”，占位页会多留一栏空白
+const hasToc = Astro.props.toc ?? Astro.slots.has('toc');
+
+// 搜索索引：组件和模型，构建时生成
+const readyIds = new Set((await getCollection('topics')).map((e: any) => e.id.replace(/^zh\//, '')));
+const searchIndex = [
+  // 搜索也查简短回答和中文别名：读者常用“缓存”“根号”“分组”这类词找，不一定知道英文名
+  ...parts.map((p) => ({ title: p.name, sub: p.full ?? '', q: p.question, extra: `${gists[p.id] ?? ''} ${aliases[p.id] ?? ''}`, href: `${base}${p.id}/`, kind: '组件', ready: readyIds.has(p.id) })),
+  ...models.map((m) => ({ title: m.name, sub: familyName[m.family], q: m.highlight, extra: '', href: `${base}models/${m.id}/`, kind: '模型' })),
+];
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} | ${s.siteTitle}` : s.siteTitle}</title>
+    <meta name="description" content={description ?? s.siteTagline} />
+    <script is:inline>
+      // 在首屏渲染前设置深浅色，避免闪烁
+      (() => {
+        const saved = localStorage.getItem('llmu-theme');
+        const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        // 侧栏宽度和收起状态：读者调过一次，换页也记得，刷新前就生效，不会闪一下
+        const w = +localStorage.getItem('llmu-side-w');
+        if (w >= 200 && w <= 420) document.documentElement.style.setProperty('--sidebar', w + 'px');
+        if (localStorage.getItem('llmu-side-closed') === '1') document.documentElement.dataset.side = 'closed';
+        // 带 ?kv= 打开 KV cache 页时，计算器加载好之前先不显示（见 KvCalc.svelte）
+        if (/[?&]kv=/.test(location.search)) document.documentElement.classList.add('kv-deeplink');
+      })();
+    </script>
+  </head>
+  <body class:list={{ 'has-sidebar': hasSidebar, 'has-toc': hasToc }}>
+    <header class="header" style="view-transition-name: site-header">
+      <div class="topbar">
+        {hasSidebar ? (
+          <button type="button" class="tool side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="收起目录" title="收起目录（[）">
+            <Icon name="PanelLeftClose" size={17} class="when-open" /><Icon name="PanelLeftOpen" size={17} class="when-closed" />
+          </button>
+        ) : <span class="toggle-gap" aria-hidden="true"></span>}
+        <a class="logo" href={base} aria-label="LLM Unpacked 首页">
+          <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+            <rect x="1" y="7" width="5" height="8" rx="1.5" fill="var(--ink)" opacity="0.35" />
+            <rect x="8.5" y="3" width="5" height="16" rx="1.5" fill="var(--brand)" />
+            <rect x="16" y="7" width="5" height="8" rx="1.5" fill="var(--ink)" opacity="0.35" />
+          </svg>
+          <span>LLM Unpacked</span>
+        </a>
+        <nav class="tabbar" aria-label="入口">
+          {sections.map((sec) => (
+            <a href={`${base}${sec.href}`} aria-current={section === sec.id ? 'page' : undefined}>{sec.label}{section === sec.id && <span class="tab-line" style="view-transition-name: tab-line" aria-hidden="true"></span>}</a>
+          ))}
+        </nav>
+        <div class="search-slot">
+          <Search client:load items={searchIndex} />
+        </div>
+        <div class="tools">
+          <a class="tool" href="https://github.com/pandengyao/llm-unpacked" aria-label="GitHub 仓库">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          </a>
+          <button class="tool" type="button" id="theme-toggle" aria-label="切换深浅色">
+            <span class="sun"><Icon name="Sun" size={17} /></span>
+            <span class="moon"><Icon name="Moon" size={17} /></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      {hasSidebar && (
+        <aside class="sidebar" id="sidebar" aria-label="目录" style="view-transition-name: site-side">
+          <div class="side-inner"><slot name="sidebar" /></div>
+          <div class="resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整目录宽度，双击恢复默认" title="拖动调整宽度，双击恢复默认" tabindex="0"></div>
+        </aside>
+      )}
+
+      <div class="content"><slot /></div>
+      {hasToc && <aside class="toc" aria-label="本页目录"><slot name="toc" /></aside>}
+    </div>
+
+    <footer class="footer">
+      <p>LLM Unpacked：用可以动手的图，把大语言模型的每个设计讲清楚。模型数据取自各模型在 Hugging Face 上公开的配置文件。</p>
+      <a href="https://github.com/pandengyao/llm-unpacked">在 GitHub 上参与</a>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const btn = document.getElementById('side-toggle');
+        const side = document.getElementById('sidebar');
+        if (!btn || !side) return;
+        const sync = () => {
+          const closed = root.dataset.side === 'closed';
+          btn.setAttribute('aria-label', closed ? '展开目录' : '收起目录');
+          btn.title = closed ? '展开目录（[）' : '收起目录（[）';
+          btn.setAttribute('aria-expanded', String(!closed));
+          side.inert = closed;
+        };
+        // 收起和展开：网格列宽一步到位（不逐帧重排长页面），再用 transform 把内容和页脚从旧位置滑到新位置（FLIP），
+        // 侧栏同时滑出或滑入。动画中再按一次：先量出每个元素此刻在屏幕上的位置，从那里接着往回走，不跳
+        const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // 时长和曲线从 CSS 变量里读（global.css 的 --dur-* / --ease-*），全站只有一处定义
+        const css = (k) => getComputedStyle(root).getPropertyValue(k).trim();
+        // 构建后 CSS 会被压缩成“.32s”，所以按单位换算成毫秒
+        const ms = (k) => { const v = css(k); const n = parseFloat(v); return Number.isFinite(n) ? (/ms$/.test(v) ? n : n * 1000) : 0; };
+        const movers = () => [document.querySelector('.content .page') || document.querySelector('.content'), document.querySelector('.footer > p')].filter(Boolean);
+        let anims = [];
+        const toggle = () => {
+          const closing = root.dataset.side !== 'closed';
+          const els = movers();
+          const before = els.map((e) => e.getBoundingClientRect().left);
+          // 侧栏此刻在哪：动画进行中按真实位置，否则展开时从完全藏起的位置开始
+          const busy = anims.some((a) => a.playState === 'running');
+          const sideLeft = busy ? side.getBoundingClientRect().left : closing ? 0 : -side.getBoundingClientRect().width;
+          const sideOpacity = busy ? +getComputedStyle(side).opacity : closing ? 1 : 0;
+          anims.forEach((a) => a.cancel()); anims = [];
+          if (closing) root.dataset.side = 'closed'; else delete root.dataset.side;
+          localStorage.setItem('llmu-side-closed', closing ? '1' : '0');
+          sync(); fitToc();
+          if (!motion()) return;
+          const opts = { duration: ms('--dur-3'), easing: css('--ease-move') };
+          els.forEach((e, i) => {
+            const dx = before[i] - e.getBoundingClientRect().left;
+            if (Math.abs(dx) > 0.5) anims.push(e.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], opts));
+          });
+          const w = side.getBoundingClientRect().width;
+          const start = sideLeft;
+          anims.push(side.animate(closing
+            ? [{ transform: `translateX(${start}px)`, opacity: sideOpacity, visibility: 'visible' }, { transform: `translateX(${-w}px)`, opacity: 0, visibility: 'visible' }]
+            : [{ transform: `translateX(${start}px)`, opacity: sideOpacity }, { transform: 'none', opacity: 1 }], opts));
+        };
+        btn.addEventListener('click', toggle);
+        // 当前项不在侧栏可见范围里时，把它滚到中间（深层页面打开时找得到自己在哪）
+        const cur = side.querySelector('[aria-current="page"]');
+        const box = side.querySelector('.side-inner');
+        if (cur && box) {
+          const r = cur.getBoundingClientRect(), b = box.getBoundingClientRect();
+          if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 2 + r.height / 2;
+        }
+        document.addEventListener('keydown', (e) => {
+          if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey && !/input|textarea|select/i.test(document.activeElement?.tagName || '')) {
+            if (root.dataset.side !== 'closed' && side.contains(document.activeElement)) btn.focus();
+            toggle();
+          }
+        });
+        sync();
+        // 正文优先：侧栏拖宽以后，如果正文那一栏不够 46rem（阅读宽度加左右留白），右边的“本页内容”先让出来
+        const toc = document.querySelector('.toc');
+        const fitToc = () => {
+          if (!toc) return;
+          const sideW = root.dataset.side === 'closed' ? 0 : side.getBoundingClientRect().width;
+          const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+          const tocW = parseFloat(css('--toc')) * rem || 200;
+          root.classList.toggle('toc-off', innerWidth - sideW - tocW < 46 * rem + 6 * rem);
+        };
+        fitToc(); addEventListener('resize', fitToc);
+        // 拖动右边缘调宽度：200～420px，跟手（不缓动），每帧最多更新一次，松手才存；双击恢复默认（dur-3 滑过去）；
+        // 键盘左右键每次 16px
+        const rz = side.querySelector('.resizer');
+        const clamp = (w) => Math.max(200, Math.min(420, Math.round(w)));
+        // 改宽度和判断右边目录要不要让位放在同一帧里，不会先挤窄正文、松手时再跳
+        const apply = (w) => { root.style.setProperty('--sidebar', clamp(w) + 'px'); fitToc(); };
+        const store = () => localStorage.setItem('llmu-side-w', String(Math.round(side.getBoundingClientRect().width)));
+        rz.addEventListener('pointerdown', (e) => {
+          if (root.dataset.side === 'closed') return;
+          e.preventDefault(); rz.setPointerCapture(e.pointerId); root.classList.add('resizing');
+          anims.forEach((a) => a.finish()); anims = [];
+          const x0 = e.clientX, w0 = side.getBoundingClientRect().width;
+          let x = x0, raf = 0;
+          const move = (ev) => { x = ev.clientX; if (!raf) raf = requestAnimationFrame(() => { raf = 0; apply(w0 + x - x0); }); };
+          const end = () => {
+            cancelAnimationFrame(raf); apply(w0 + x - x0); store(); root.classList.remove('resizing');
+            rz.removeEventListener('pointermove', move); rz.removeEventListener('pointerup', end); rz.removeEventListener('pointercancel', end); rz.removeEventListener('lostpointercapture', end);
+          };
+          rz.addEventListener('pointermove', move); rz.addEventListener('pointerup', end); rz.addEventListener('pointercancel', end); rz.addEventListener('lostpointercapture', end);
+        });
+        rz.addEventListener('dblclick', () => {
+          const els = movers(); const before = els.map((e) => e.getBoundingClientRect().left); const w0 = side.getBoundingClientRect().width;
+          anims.forEach((a) => a.cancel()); anims = [];
+          root.style.removeProperty('--sidebar'); localStorage.removeItem('llmu-side-w'); fitToc();
+          if (!motion()) return;
+          const opts = { duration: ms('--dur-3'), easing: css('--ease-move') };
+          // 和收起、展开共用一份动画列表：双击以后马上再拖，会先把这些动画结束掉
+          els.forEach((e, i) => { const dx = before[i] - e.getBoundingClientRect().left; if (Math.abs(dx) > 0.5) anims.push(e.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], opts)); });
+          const w1 = side.getBoundingClientRect().width;
+          if (Math.abs(w1 - w0) > 0.5) anims.push(rz.animate([{ transform: `translateX(${w0 - w1}px)` }, { transform: 'none' }], opts));
+        });
+        rz.addEventListener('keydown', (e) => {
+          const cur = side.getBoundingClientRect().width;
+          if (e.key === 'ArrowLeft') { apply(cur - 16); store(); e.preventDefault(); }
+          if (e.key === 'ArrowRight') { apply(cur + 16); store(); e.preventDefault(); }
+        });
+      })();
+      // 正文和交互图里的“展开”（details.aside、计算器的“是怎么算的”）：点标题时高度平滑展开、收起（dur-2，移动曲线），
+      // 动画中再点从此刻的高度往回走。侧栏有自己的一套（还要记住状态），不走这里。以后加的 details 自动生效
+      document.addEventListener('click', (e) => {
+        const sum = e.target instanceof Element && e.target.closest('summary');
+        const d = sum?.parentElement;
+        if (!d || d.tagName !== 'DETAILS' || d.closest('.side') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        e.preventDefault();
+        const want = d.dataset.want ? d.dataset.want !== 'open' : !d.open;
+        d.dataset.want = want ? 'open' : 'closed';
+        const from = d.getBoundingClientRect().height;
+        d._anim?.cancel();
+        d.open = true;
+        const to = want ? d.scrollHeight + (d.offsetHeight - d.clientHeight) : sum.getBoundingClientRect().height + parseFloat(getComputedStyle(d).paddingTop) + parseFloat(getComputedStyle(d).paddingBottom) + (d.offsetHeight - d.clientHeight);
+        d.style.overflow = 'hidden';
+        const cs = getComputedStyle(document.documentElement);
+        const dv = cs.getPropertyValue('--dur-2').trim(), dn = parseFloat(dv);
+        d._anim = d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: Number.isFinite(dn) ? (/ms$/.test(dv) ? dn : dn * 1000) : 200, easing: cs.getPropertyValue('--ease-move').trim() });
+        d._anim.onfinish = () => { d.open = want; d.style.overflow = ''; delete d.dataset.want; d._anim = null; };
+      });
+      // 换深浅色：整页一次淡换（dur-2），不让各处按自己的 transition 先后变色；不支持 View Transitions 或减少动态效果时直接换
+      document.getElementById('theme-toggle')?.addEventListener('click', () => {
+        const root = document.documentElement;
+        const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        const apply = () => { root.dataset.theme = next; localStorage.setItem('llmu-theme', next); };
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+        root.classList.add('theme-swap');
+        document.startViewTransition(apply).finished.finally(() => root.classList.remove('theme-swap'));
+      });
+    </script>
+  </body>
+</html>
+<style>
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  /* 顶栏只有一行：收起按钮、logo、三个入口、搜索、工具 */
+  .topbar {
+    height: var(--topbar);
+    padding: 0 1rem 0 0.75rem;
+    display: grid;
+    grid-template-columns: 34px auto auto 1fr auto;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+  .toggle-gap { width: 34px; }
+  .logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); font-weight: 700; font-size: 1rem; letter-spacing: -0.01em; }
+  .search-slot { justify-self: end; width: min(22rem, 100%); }
+  .tools { display: flex; align-items: center; gap: 0.25rem; }
+  .tool {
+    width: 34px; height: 34px; display: grid; place-items: center;
+    border: none; border-radius: 8px; background: transparent; color: var(--soft); cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  }
+  .tool:hover { background: var(--wash); color: var(--ink); }
+  .tool:active { transform: scale(0.96); }
+  /* 太阳和月亮叠在同一格里淡换，按钮大小不变 */
+  #theme-toggle { position: relative; }
+  .sun, .moon { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out); }
+  :global([data-theme='dark']) .sun, :global([data-theme='light']) .moon { opacity: 0; transform: rotate(-30deg) scale(0.8); }
+
+  .tabbar { height: 100%; display: flex; align-items: stretch; gap: 0.25rem; margin-left: 1.25rem; }
+  .tabbar a {
+    display: inline-flex; align-items: center; padding: 0 0.7rem;
+    font-size: 0.9rem; color: var(--soft);
+  }
+  .tabbar a { transition: color var(--dur-1) var(--ease-out); }
+  .tabbar a:hover { color: var(--ink); }
+  /* 当前入口：不加粗（加粗会让三个标签左右挪动），只换字色和底线 */
+  .tabbar a { position: relative; }
+  .tabbar a[aria-current='page'] { color: var(--ink); }
+  /* 当前入口的下划线：单独一个元素，换入口时在页面切换里从旧标签滑到新标签 */
+  .tab-line { position: absolute; left: 0.7rem; right: 0.7rem; bottom: 0; height: 2px; border-radius: 1px; background: var(--brand); }
+
+  .shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - var(--header)); }
+  :global(body.has-sidebar) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+  :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--toc); }
+
+  .sidebar {
+    position: sticky;
+    top: var(--header);
+    height: calc(100vh - var(--header));
+    border-right: 1px solid var(--line);
+    background: var(--side-bg);
+    will-change: transform;
+  }
+  .side-inner { height: 100%; overflow-y: auto; padding: 1.25rem 0.85rem 3rem 1rem; scrollbar-width: thin; }
+  /* 拖动条：贴在侧栏右边线上，悬停时显出来 */
+  .resizer { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
+  .resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background-color var(--dur-2) var(--ease-out); }
+  .resizer:hover::after, .resizer:focus-visible::after, :global(html.resizing) .resizer::after { background: var(--brand-line); }
+  :global(html.resizing) { cursor: col-resize; user-select: none; }
+  /* 收起按钮在顶栏最左边，位置固定，收起和展开都在同一个地方 */
+  .side-toggle :global(.when-closed) { display: none; }
+  :global(html[data-side='closed']) .side-toggle :global(.when-open) { display: none; }
+  :global(html[data-side='closed']) .side-toggle :global(.when-closed) { display: inline-flex; }
+  /* 收起以后按钮一直带底色：这是展开目录的唯一入口，要让人看得见 */
+  :global(html[data-side='closed']) .side-toggle { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  /* 收起时侧栏保持原来的宽度（落在 0 宽的列里、向右溢出），只是看不见：滑出的动画才有东西可滑 */
+  :global(html[data-side='closed']) .sidebar { visibility: hidden; pointer-events: none; width: var(--sidebar); }
+  :global(html[data-side='closed']) body.has-sidebar .shell { grid-template-columns: 0 minmax(0, 1fr); }
+  :global(html[data-side='closed']) body.has-sidebar.has-toc .shell { grid-template-columns: 0 minmax(0, 1fr) var(--toc); }
+  :global(html[data-side='closed']) body.has-sidebar .footer { padding-left: 3rem; }
+  /* 列宽不做 transition：长页面逐帧重排会掉帧。收起、展开的动画在脚本里用 transform 做 */
+  .content { min-width: 0; background-color: var(--bg); }
+  /* 点阵底纹只留给首页：二级页面上它和卡片、表格叠在一起显得乱 */
+  :global(body:not(.has-sidebar)) .content { background-image: var(--dots); background-size: 22px 22px; }
+  .toc {
+    position: sticky;
+    top: var(--header);
+    height: calc(100vh - var(--header));
+    overflow-y: auto;
+    padding: 2.75rem 1.25rem 3rem 0.5rem;
+  }
+
+  .footer {
+    border-top: 1px solid var(--line);
+    padding: 2rem 1.5rem 2.5rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 2rem;
+    font-size: 0.82rem;
+    color: var(--soft);
+  }
+  :global(body.has-sidebar) .footer { padding-left: calc(var(--sidebar) + 3rem); }
+  .footer p { margin: 0; }
+  .footer a { color: var(--ink); white-space: nowrap; }
+
+  :global(html.toc-off) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+  :global(html.toc-off[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: 0 minmax(0, 1fr); }
+  :global(html.toc-off) .toc { display: none; }
+  @media (max-width: 75rem) {
+    :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+    .toc { display: none; }
+  }
+  @media (max-width: 56rem) {
+    .topbar { grid-template-columns: auto 1fr auto; }
+    :global(body.has-sidebar) .shell { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { display: none; }
+  }
+</style>

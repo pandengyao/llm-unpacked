@@ -1,0 +1,182 @@
+<script lang="ts">
+  // 顶栏搜索：在组件和模型里按名称、全称、问题搜索。⌘K 或 / 打开。
+  // 索引很小（几十条），直接在浏览器里过滤，不需要搜索服务。
+  // 状态变化：遮罩淡入、面板从上方 6px 落下（dur-2）；关上时更快地淡出（dur-1）。
+  // 选中项的底色是一块单独的高亮板，上下键时滑到新的一行（dur-1）；换了搜索词是新的一组结果，高亮直接落在第一行。
+  import { fade } from 'svelte/transition';
+  import { appear, t } from '../../lib/motion';
+
+  interface Item { title: string; sub: string; q: string; extra?: string; href: string; kind: string; ready?: boolean }
+  let { items }: { items: Item[] } = $props();
+
+  let open = $state(false);
+  let query = $state('');
+  let active = $state(0);
+  let input: HTMLInputElement | undefined = $state();
+  // 这次高亮的变化是不是“同一组结果里上下移动”：是才滑，否则直接到位
+  let glide = $state(false);
+
+  // 打分：名称开头 4，名称或全称包含 3，问题包含 2，简短回答和别名包含 1；同分时写好完整讲解的排前面
+  // 没输入时先给已经写好的讲解，再给几个模型，读者打开就有地方可去
+  let results = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [...items.filter((it) => it.ready), ...items.filter((it) => it.kind === '模型').slice(0, 4)];
+    return items
+      .map((it) => {
+        const ti = it.title.toLowerCase();
+        const score = ti.startsWith(q) ? 4 : (ti + ' ' + it.sub.toLowerCase()).includes(q) ? 3 : it.q.toLowerCase().includes(q) ? 2 : (it.extra ?? '').toLowerCase().includes(q) ? 1 : 0;
+        return { it, score: score && score + (it.ready ? 0.5 : 0) };
+      })
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10)
+      .map((r) => r.it);
+  });
+  // 没输入时分两段标题：“已写好完整讲解”“热门模型”
+  const headOf = (i: number) => {
+    if (query.trim()) return '';
+    if (i === 0) return '已写好完整讲解';
+    if (results[i].kind === '模型' && results[i - 1]?.kind !== '模型') return '热门模型';
+    return '';
+  };
+
+  // 打开前记下焦点在哪，关上以后还回去；已经打开时再按快捷键，不覆盖原来的去处
+  let opener: HTMLElement | null = null;
+  let list: HTMLUListElement | undefined = $state();
+  function show() {
+    // 离场途中又打开（面板还在屏幕上）：焦点还在弹窗里，不能把它当成新的去处
+    if (!mounted) opener = document.activeElement as HTMLElement | null;
+    open = true; glide = false; active = 0;
+    queueMicrotask(() => input?.focus());
+  }
+  function hide() { open = false; }
+  // 面板完全离场以后才清空搜索词、解锁背后的滚动、把焦点还回去；离场途中又打开，就从当前进度往回走
+  let mounted = $state(false);
+  $effect(() => { if (open) mounted = true; });
+  const cleared = () => { if (open) return; query = ''; mounted = false; opener?.focus?.(); };
+
+  // 弹窗在屏幕上（包括离场途中）时，背后的页面不滚动（补上滚动条的宽度，页面不左右跳）
+  $effect(() => {
+    if (!mounted) return;
+    const html = document.documentElement;
+    const gap = innerWidth - html.clientWidth;
+    html.style.overflow = 'hidden';
+    if (gap) html.style.paddingRight = gap + 'px';
+    return () => { html.style.overflow = ''; html.style.paddingRight = ''; };
+  });
+
+  // 高亮板的位置：量当前选中那一行
+  let hl = $state({ y: 0, h: 0, on: false });
+  $effect(() => {
+    const i = active; results; open;
+    if (!open || !list) return;
+    const a = list.querySelectorAll<HTMLElement>('a[data-i]')[i];
+    if (!a) { hl = { y: 0, h: 0, on: false }; return; }
+    hl = { y: a.offsetTop, h: a.offsetHeight, on: true };
+  });
+  // 只有键盘移动时才把选中项滚进可见区域；鼠标悬停不滚，免得列表追着鼠标跑
+  let byKey = false;
+  $effect(() => {
+    const i = active;
+    if (open && byKey) list?.querySelectorAll('a[data-i]')[i]?.scrollIntoView({ block: 'nearest' });
+    byKey = false;
+  });
+  function move(i: number, key = false) { glide = true; byKey = key; active = i; }
+
+  function onKey(e: KeyboardEvent) {
+    // 拼音输入法组字时按 Enter 是上屏，不是选中结果
+    if (e.isComposing || e.keyCode === 229) return;
+    const typing = e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA'].includes(e.target.tagName);
+    if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); show(); }
+    if (!open) return;
+    if (e.key === 'Escape') hide();
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(Math.min(active + 1, results.length - 1), true); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); move(Math.max(active - 1, 0), true); }
+    if (e.key === 'Enter' && results[active]) { e.preventDefault(); location.href = results[active].href; }
+    // 焦点一直留在输入框里（combobox 的做法）：上下键换选中项，Enter 打开它；Tab 不离开弹窗
+    if (e.key === 'Tab') { e.preventDefault(); input?.focus(); }
+  }
+  // 换了搜索词：新的一组结果，高亮直接落在第一行，不从旧位置滑过来
+  $effect(() => { query; glide = false; active = 0; });
+  // 顶栏有 backdrop-filter，会让里面 position: fixed 的元素只相对顶栏定位，遮罩只盖住顶栏。
+  // 所以弹窗挂到 body 下面
+  function portal(node: HTMLElement) { document.body.appendChild(node); return { destroy() { node.remove(); } }; }
+  const rid = (i: number) => `search-opt-${i}`;
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<button type="button" class="trigger" onclick={show} aria-label="搜索组件和模型" aria-haspopup="dialog">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+  <span>搜索组件、模型……</span>
+  <kbd>⌘K</kbd>
+</button>
+
+{#if open}
+  <div class="search-layer" use:portal>
+    <div class="overlay" role="presentation" onclick={hide} transition:fade={t(2)}></div>
+    <div class="dialog-pos">
+      <div class="dialog" role="dialog" aria-modal="true" aria-label="搜索" transition:appear={{ d: 2, y: -6 }} onoutroend={cleared}>
+        <div class="field">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input bind:this={input} bind:value={query} placeholder="例如：MLA、KV cache、DeepSeek" aria-label="搜索关键词"
+            role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" aria-activedescendant={results[active] ? rid(active) : undefined} />
+          <kbd>Esc</kbd>
+        </div>
+        <ul class="results" id="search-list" role="listbox" bind:this={list}>
+          <li class="hl" class:on={hl.on} class:jump={!glide} aria-hidden="true" style="transform: translateY({hl.y}px); height: {hl.h}px"></li>
+          {#each results as r, i (r.href)}
+            {#if headOf(i)}<li class="head" role="presentation">{headOf(i)}</li>{/if}
+            <li role="option" id={rid(i)} aria-selected={i === active}>
+              <a href={r.href} data-i={i} tabindex="-1" class:active={i === active} onmouseenter={() => move(i)} onmousedown={(e) => e.preventDefault()}>
+                <span class="kind">{r.kind}{#if r.kind === '组件' && !r.ready}<br />简短回答{/if}</span>
+                <span class="tt">{r.title}{#if r.sub && r.sub !== r.title}<span class="sub">{r.sub}</span>{/if}</span>
+                <span class="q">{r.q}</span>
+              </a>
+            </li>
+          {:else}
+            <li class="empty" in:fade={t(1)}>没有找到“{query}”。试试组件或模型的英文缩写，例如 GQA、Qwen。</li>
+          {/each}
+        </ul>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .trigger {
+    width: 100%; height: 36px; display: flex; align-items: center; gap: 0.55rem;
+    padding: 0 0.6rem 0 0.8rem; border: 1px solid var(--line); border-radius: var(--r-sm);
+    background: var(--surface); color: var(--soft); font: inherit; font-size: 0.86rem; cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  }
+  .trigger:hover { border-color: var(--soft); }
+  .trigger:active { transform: scale(0.99); }
+  .trigger span { flex: 1; text-align: left; }
+  kbd { font-family: var(--font-ui); font-size: 0.72rem; color: var(--soft); padding: 0.1rem 0.4rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+
+  .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(9, 9, 11, 0.35); }
+  /* 外层负责定位和水平居中，内层负责进场和离场，两者的 transform 不打架 */
+  .dialog-pos { position: fixed; z-index: 41; top: 12vh; left: 50%; transform: translateX(-50%); width: min(38rem, 92vw); }
+  .dialog {
+    border-radius: var(--r-lg); background: var(--surface);
+    border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22); overflow: hidden;
+  }
+  .field { display: flex; align-items: center; gap: 0.7rem; padding: 0 1rem; height: 3.25rem; border-bottom: 1px solid var(--line); color: var(--soft); }
+  .field input { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 1rem; color: var(--ink); }
+  .results { position: relative; list-style: none; margin: 0; padding: 0.4rem; max-height: 60vh; overflow-y: auto; }
+  .results a { position: relative; z-index: 1; display: grid; grid-template-columns: 2.5rem 1fr; column-gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: var(--r-sm); }
+  .results a:focus-visible { outline-offset: -2px; }
+  /* 高亮板：一块在所有结果下面的底色，选中项换了它就移过去 */
+  .hl { position: absolute; z-index: 0; top: 0; left: 0.4rem; right: 0.4rem; border-radius: var(--r-sm); background: var(--brand-wash); opacity: 0; pointer-events: none; }
+  .hl.on { opacity: 1; }
+  .hl { transition: transform var(--dur-1) var(--ease-move), height var(--dur-1) var(--ease-move); }
+  .hl.jump { transition: none; }
+  .kind { grid-row: 1 / 3; align-self: center; font-size: 0.72rem; color: var(--soft); }
+  .tt { color: var(--ink); font-weight: 600; font-size: 0.92rem; }
+  .sub { font-weight: 400; color: var(--soft); margin-left: 0.5rem; font-size: 0.82rem; }
+  .q { font-size: 0.82rem; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head { padding: 0.55rem 0.75rem 0.25rem; font-size: 0.72rem; font-weight: 600; color: var(--soft); }
+  .empty { padding: 1rem; font-size: 0.88rem; color: var(--soft); }
+</style>

@@ -1,0 +1,309 @@
+/* 设计说明见 docs/DESIGN.md，依据见 docs/research/layout.md。
+   品牌色（墨绿）只用于界面；概念色（Q 蓝、K 橙、V 绿、残差紫、失败红）只用于图。 */
+
+:root {
+  color-scheme: light;
+  --bg: #fbfbfa;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --text: #3f3f46;
+  --soft: #6b6b74;
+  --faint: #a1a1aa;
+  --line: #e4e4e7;
+  --hair: #f0f0f1;
+  /* 家族标题上的分隔线：原来是黑线，太硬，改成比普通边线深一档的灰 */
+  --rule: #d4d4d8;
+  --side-bg: #f6f6f4;
+  --wash: #f4f4f5;
+
+  --brand: #0f766e;
+  --brand-wash: #effaf8;
+  --brand-line: #b8e3dd;
+
+  --c-query: #2f6fde;
+  --c-key: #d9822b;
+  --c-value: #16a17a;
+  --c-residual: #7a5af0;
+  --c-bad: #e0444f;
+  --c-good: var(--c-value);
+  /* 界面上的“答对 / 答错”：和图里的 V 绿、失败红分开命名，以后可以单独调整 */
+  --ok: #0e7a5c;
+  --no: #c62f3b;
+
+  /* 图里的中性色：线、次要文字、空格子 */
+  --fig-ink: #27272a;
+  --fig-soft: #8a8a93;
+  --fig-line: #d4d4d8;
+  --fig-fill: #efeff1;
+  --tone-compress: #3f6f8f;
+  --tone-linear: #76752a;
+  /* 做文字用的颜色：同一色相、更深，保证白底上对比度到 4.5。填充和线条仍用上面的概念色 */
+  --fig-text: #6b6b74;
+  --c-key-ink: #a85a10;
+  --c-value-ink: #0e7a5c;
+  --c-bad-ink: #c62f3b;
+  --c-residual-ink: #6a48e8;
+  /* 区分色：只用来区分同一张图里同一类的不同个体（不同的 token、词组、请求、专家、图块、频段、坐标轴），
+     不表示任何概念。固定顺序：天蓝、琥珀、玫红、黄绿（相邻两个对色弱读者也分得开，用 dataviz 校验脚本验过）。
+     大块用淡底（fill-opacity 0.2–0.3），点和细线用原色；做文字时用 -ink 那一档（白底对比度 ≥ 4.8）。
+     和概念色同一色系（天蓝↔Q、琥珀↔K、黄绿↔V、玫红↔失败红），所以同一张图里有概念色时，不用同色系的区分色。 */
+  --c-obj-1: #1b9fd0;
+  --c-obj-2: #c98f00;
+  --c-obj-3: #d6408c;
+  --c-obj-4: #6da312;
+  --c-obj-1-ink: #0a7aa8;
+  --c-obj-2-ink: #8a6400;
+  --c-obj-3-ink: #b0246b;
+  --c-obj-4-ink: #4b7a0c;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Songti SC', serif;
+  --font-code: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+
+  --topbar: 3.5rem; /* 顶栏只有一行 */
+  --header: var(--topbar);
+  --sidebar: 15rem;
+  --toc: 12.5rem;
+  --measure: 45rem;
+  --figure: 52rem;
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
+  /* 圆角三档：按钮和输入框 / 卡片 / 交互图和大容器 */
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 20px rgba(24, 24, 27, 0.06);
+  --dots: radial-gradient(circle at 1px 1px, rgba(24, 24, 27, 0.07) 1px, transparent 0);
+
+  /* 动效语言：全站只用这几档时长和三条曲线（见 docs/DESIGN.md“动效”，JS 里用 src/lib/motion.ts，数值一致）。
+     拖动、键盘连续调整、恢复保存的状态：不缓动，直接到位。
+     --dur-1 反复做的小反馈：悬停、按下、频繁切换的小标签、离场；
+     --dur-2 状态交接：出现、文字淡换、选中高亮移动、局部揭晓、折叠；
+     --dur-3 结构变化：侧栏收展、大块区域展开、柱条换到新值。
+     --ease-out 出现和反馈：起步快、落点轻；--ease-move 同一个东西换位置或大小；--ease-in 只给离场 */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111214;
+  --surface: #18191c;
+  --ink: #f4f4f5;
+  --text: #d4d4d8;
+  --soft: #a1a1aa;
+  --faint: #71717a;
+  --line: #303136;
+  --hair: #232428;
+  --rule: #3a3b40;
+  --side-bg: #141517;
+  --wash: #1f2023;
+  --brand: #2dd4bf;
+  --brand-wash: #10231f;
+  --brand-line: #1e5a52;
+  --c-query: #6b9cf5;
+  --c-key: #f0a64a;
+  --c-value: #3cc79c;
+  --c-residual: #a08cf7;
+  --c-bad: #f2727b;
+  --ok: #3cc79c;
+  --no: #f2727b;
+  --fig-ink: #e4e4e7;
+  --fig-soft: #8b8b94;
+  --fig-line: #3f3f46;
+  --fig-fill: #26272b;
+  --tone-compress: #7fb0d0;
+  --tone-linear: #c2bf6a;
+  --fig-text: var(--fig-soft);
+  --c-key-ink: var(--c-key);
+  --c-value-ink: var(--c-value);
+  --c-bad-ink: var(--c-bad);
+  --c-residual-ink: var(--c-residual);
+  --c-obj-1: #2a9fd2;
+  --c-obj-2: #bb8812;
+  --c-obj-3: #d95a92;
+  --c-obj-4: #68a028;
+  --c-obj-1-ink: #4fb6e3;
+  --c-obj-2-ink: #d9a63a;
+  --c-obj-3-ink: #e77fae;
+  --c-obj-4-ink: #8cc24f;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.3);
+  --dots: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0);
+}
+
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header) + 1.5rem); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (max-width: 1320px) { :root { --toc: 11rem; } }
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+h1, h2, h3, h4 { color: var(--ink); font-weight: 650; letter-spacing: -0.01em; }
+
+code {
+  font-family: var(--font-code);
+  font-size: 0.86em;
+  padding: 0.12em 0.4em;
+  border-radius: 5px;
+  background: var(--wash);
+  color: var(--ink);
+}
+
+/* 有左侧目录的页面都用同一个正文容器：左边缘和宽度一致，切换入口时标题不跳。 */
+/* 两种版心：阅读页（组件页）56rem，目录页（入口总览、模型总览、模型页）68rem；左边缘都一样 */
+.page { width: 100%; max-width: 68rem; padding: 2.75rem 3rem 5rem; }
+.page.narrow { max-width: 56rem; }
+/* 收起侧栏后版心居中 */
+html[data-side='closed'] .page { margin-inline: auto; }
+.page-head { padding-bottom: 0; margin-bottom: 2.5rem; }
+.page-head .eyebrow { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.6rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; color: var(--soft); }
+.page-head h1 { font-size: 2.1rem; line-height: 1.25; margin: 0 0 0.8rem; letter-spacing: -0.02em; font-weight: 700; }
+.page-head .lead { font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--text); margin: 0; max-width: 46rem;  text-wrap: pretty; }
+
+/* 正文 */
+.prose { max-width: var(--measure); font-size: 16.5px; line-height: 1.8; }
+.prose p, .prose li { text-wrap: pretty; }
+.prose > p, .prose li { color: var(--text); }
+.prose p { margin: 0 0 1.15em; }
+.prose a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--brand-line); text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
+.prose a:hover { text-decoration-color: var(--brand); }
+.prose h2 { font-size: 1.45rem; line-height: 1.35; margin: 3rem 0 1rem; padding-top: 0.25rem; }
+.prose h3 { font-size: 1.15rem; margin: 2.25rem 0 0.75rem; }
+.prose strong { color: var(--ink); font-weight: 650; }
+.prose table { width: 100%; max-width: var(--measure); margin: 1.5rem 0 1.75rem; border-collapse: collapse; font-size: 0.92rem; line-height: 1.65; }
+.prose th { white-space: nowrap; text-align: left; font-weight: 650; color: var(--ink); font-size: 0.82rem; padding: 0 1rem 0.5rem 0; border-bottom: 1px solid var(--rule); }
+.prose td { padding: 0.65rem 1rem 0.65rem 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text); }
+.prose td:first-child { width: 9rem; color: var(--ink); font-weight: 550; }
+.prose th[align='right'], .prose td[align='right'] { text-align: right; }
+.prose td[align='right'] { white-space: nowrap; }
+.prose td:nth-child(n+3) { font-variant-numeric: tabular-nums; }
+/* 正文里的“细节”折叠块：推算过程、例外情况，默认收起 */
+.prose details.aside { margin: -0.3rem 0 1.3rem; padding: 0.6rem 0.9rem; border-left: 2px solid var(--line); font-size: 0.92rem; color: var(--text); }
+.prose details.aside summary { cursor: pointer; color: var(--soft); font-size: 0.86rem; transition: color var(--dur-1) var(--ease-out); }
+.prose details.aside summary:hover { color: var(--ink); }
+/* 所有 details 的小三角用同一种：收起朝右，展开朝下，转的时候用 dur-2 */
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details:not(.group):not(.seg) > summary::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0.55rem 0.12em 0.1rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); opacity: 0.7; transition: transform var(--dur-2) var(--ease-move); }
+details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before, details[data-want='open'] > summary::before { transform: rotate(45deg); }
+.prose details.aside[open] summary { margin-bottom: 0.5rem; }
+.prose details.aside p { margin: 0 0 0.6em; }
+.prose blockquote {
+  margin: 1.5rem 0;
+  padding: 0.85rem 1.1rem;
+  border-left: 3px solid var(--brand);
+  border-radius: 0 10px 10px 0;
+  background: var(--brand-wash);
+  color: var(--text);
+}
+.prose blockquote p:last-child { margin-bottom: 0; }
+
+.katex { font-size: 1.05em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.25rem 0; margin: 1.5rem 0; }
+
+/* 交互图：白色画布卡片，比正文略宽 */
+.figure {
+  width: 100%;
+  margin: 2.25rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  line-height: 1.5;
+  overflow: hidden;
+}
+.figure-body { padding: 1.75rem 2rem 1.5rem; }
+.figure .caption {
+  margin: 0;
+  padding: 0.85rem 2rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 0.82rem;
+  color: var(--soft);
+  line-height: 1.65;
+}
+
+/* 胶囊按钮 */
+.chip-btn {
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+  font-size: 0.84rem;
+  min-height: 32px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+/* 按下时轻轻缩一点，松开回弹：确认“点到了” */
+.chip-btn:active { transform: scale(0.97); }
+.chip-btn:hover { border-color: var(--soft); color: var(--ink); }
+.chip-btn[aria-pressed='true'], .chip-btn[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+/* 深色下 --ink 接近纯白，选中的按钮会比图还抢眼，降一档 */
+[data-theme='dark'] .chip-btn[aria-pressed='true'], [data-theme='dark'] .chip-btn[aria-checked='true'] { background: #c9c9cf; border-color: #c9c9cf; color: #111214; }
+
+input[type='range'] { -webkit-appearance: none; appearance: none; height: 36px; background: transparent; cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink); box-shadow: var(--shadow-sm);
+}
+input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 2px solid var(--ink); }
+
+.num { font-variant-numeric: tabular-nums; }
+
+/* √d：根号和被开方数连在一起，用 KaTeX 的字体，和公式里的写法一致。 */
+.sqrt { display: inline-flex; align-items: flex-start; white-space: nowrap; margin: 0 0.04em; vertical-align: -0.05em; }
+.sqrt-sign { font-family: 'KaTeX_Main', 'Times New Roman', serif; font-style: normal; line-height: 1; }
+.sqrt-arg { font-family: 'KaTeX_Math', 'Times New Roman', serif; font-style: italic; line-height: 1; padding: 0.04em 0.06em 0 0.02em; border-top: 0.07em solid currentColor; margin-left: -0.08em; margin-top: 0.04em; }
+
+/* 减少动态效果：位移和缩放全部取消，只保留很短的淡入淡出，让状态变化仍然看得出来 */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 80ms; --dur-3: 0ms; }
+  /* 所有 transition 只剩不超过 80ms 的透明度和颜色；位移、缩放、宽高、位置一律直接到位 */
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important;
+    transition-property: opacity, color, background-color, border-color, fill, stroke !important; transition-duration: 80ms !important;
+  }
+  /* 所有按下时的缩放都取消（各组件里的 :active 也算） */
+  button:active, a:active, [role='radio']:active, [role='tab']:active { transform: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* 页面之间的切换：同一站内跳转时，顶栏和侧栏不动，只有内容区淡入淡出（跨文档 View Transitions，
+   不支持的浏览器照常跳转）。不做滑动：读者是在换页，不是在同一页里移动 */
+@view-transition { navigation: auto; }
+/* 旧页保持不动，新页在上面淡入：两层叠着换，中间不会出现一下发白或发黑 */
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: vt-in var(--dur-2) var(--ease-out) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+::view-transition-group(site-header), ::view-transition-group(site-side) { animation: none; }
+/* 入口下划线：位置和宽度从旧标签移到新标签（dur-3，移动曲线）；同一入口内换页时它不动 */
+::view-transition-group(tab-line) { animation-duration: var(--dur-3); animation-timing-function: var(--ease-move); }
+::view-transition-old(tab-line), ::view-transition-new(tab-line) { animation: none; height: 100%; }
+::view-transition-old(site-header), ::view-transition-old(site-side) { display: none; }
+::view-transition-new(site-header), ::view-transition-new(site-side) { animation: none; }
+/* 换深浅色时整页一起淡换：这时顶栏和侧栏也要跟着淡，不能沿用换页时“不动”的规则 */
+html.theme-swap::view-transition-new(root) { animation: vt-in var(--dur-2) var(--ease-out) both; }
+html.theme-swap::view-transition-old(site-header), html.theme-swap::view-transition-old(site-side) { display: block; animation: none; }
+html.theme-swap::view-transition-new(site-header), html.theme-swap::view-transition-new(site-side) { animation: vt-in var(--dur-2) var(--ease-out) both; }

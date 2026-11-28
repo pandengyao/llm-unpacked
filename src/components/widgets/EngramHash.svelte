@@ -1,0 +1,146 @@
+<script lang="ts">
+  // N-gram 查表的哈希（示意）：一段话里的每个 2-gram 哈希到几张小表里，看会不会和别的 2-gram 落进同一行。
+  // 一次只变一个量：哈希头的个数（1 到 4）。点一个 2-gram 换一个要查的对象（换对象，不改规则）。选中的画墨色，和它在每个头都撞上的画红色。
+  // 哈希的写法照 DeepSeek-V4.1-Flash 的 inference/engram.py：每个 token 编号乘一个奇数，再异或，
+  //   同一个 2-gram 的这个整数对每个头各取一个质数的余数，就是它在这个头的表里的行号。
+  // 示意的部分：token 编号（按首次出现排序再加 101）、两个乘数 40001 和 9973、四个质数 11、13、17、19。
+  //   真实模型的质数都在 1600 万以上，表也大得多；这里把表缩小，是为了让撞车在一段话里就看得见。
+  // 和 scripts/ngram-embedding/engram_numbers.py 是同一套数字。
+  import { fade } from 'svelte/transition';
+  import { t } from '../../lib/motion';
+
+  const tokens = ['中国', '四大', '发明', '包括', '：', '造纸', '术', '、', '指南', '针', '、', '火药', '和', '印刷', '术', '。'];
+  const vocab = new Map<string, number>();
+  const ids = tokens.map((tk) => { if (!vocab.has(tk)) vocab.set(tk, 101 + vocab.size); return vocab.get(tk)!; });
+  const M0 = 40001, M1 = 9973;
+  const PRIMES = [11, 13, 17, 19];
+  // 每个位置 t（t ≥ 1）对应以它结尾的 2-gram；相同的 2-gram 只算一次
+  type Gram = { key: string; text: string; h: number; at: number[] };
+  const grams: Gram[] = [];
+  for (let t = 1; t < tokens.length; t++) {
+    const key = tokens[t - 1] + '|' + tokens[t];
+    const g = grams.find((x) => x.key === key);
+    if (g) g.at.push(t);
+    else grams.push({ key, text: tokens[t - 1] + '·' + tokens[t], h: (ids[t] * M0) ^ (ids[t - 1] * M1), at: [t] });
+  }
+
+  let k = $state(1);
+  let prevK = $state(1);
+  let sel = $state('四大|发明');
+  function setK(v: number) { if (v === k) return; prevK = k; k = v; }
+  let g = $derived(grams.find((x) => x.key === sel)!);
+  const rowOf = (x: Gram, p: number) => x.h % p;
+  // 和选中的 2-gram 在前 k 个头里每个头都同一行
+  let full = $derived(grams.filter((x) => x !== g && PRIMES.slice(0, k).every((p) => rowOf(x, p) === rowOf(g, p))));
+  let fullSet = $derived(new Set(full.map((x) => x.key)));
+  const pairsAll = (kk: number) => {
+    let n = 0;
+    for (let i = 0; i < grams.length; i++) for (let j = i + 1; j < grams.length; j++)
+      if (PRIMES.slice(0, kk).every((p) => rowOf(grams[i], p) === rowOf(grams[j], p))) n++;
+    return n;
+  };
+  let pairs = $derived(pairsAll(k));
+  const expect = (kk: number) => (grams.length * (grams.length - 1)) / 2 / PRIMES.slice(0, kk).reduce((a, p) => a * p, 1);
+
+  // 表：每个头一行格子，格子数就是这个头的质数；格子里的数是有几个 2-gram 落进这一行
+  const CW = 22, GAP = 3;
+  const count = (p: number, r: number) => grams.filter((x) => rowOf(x, p) === r).length;
+  const others = (p: number) => grams.filter((x) => x !== g && rowOf(x, p) === rowOf(g, p));
+  const fmtE = (v: number) => (v >= 1 ? v.toFixed(1) : v >= 0.05 ? v.toFixed(2) : '< 0.05');
+</script>
+
+<figure class="figure egh">
+  <div class="figure-body">
+    <div class="pick" role="radiogroup" aria-label="哈希头的个数">
+      <span class="lab">每种 n-gram 用几个哈希头</span>
+      {#each [1, 2, 3, 4] as v}
+        <button type="button" class="chip-btn" role="radio" aria-checked={k === v} onclick={() => setK(v)}>{v} 个</button>
+      {/each}
+    </div>
+
+    <p class="hint">“中国四大发明包括：造纸术、指南针、火药和印刷术。”里的 15 个不同的 2-gram，点一个看它落在哪几行</p>
+    <div class="sent" role="radiogroup" aria-label="要查的 2-gram">
+      {#each grams as gi (gi.key)}
+        <button type="button" class="tok" role="radio" aria-checked={gi.key === sel} class:pair={gi.key === sel} class:hit={fullSet.has(gi.key)} onclick={() => (sel = gi.key)}>{gi.text}</button>
+      {/each}
+    </div>
+
+    <div class="tables">
+      {#each PRIMES as p, hi}
+        {@const on = hi < k}
+        <div class="trow" style="opacity: {on ? 1 : 0.28}" aria-hidden={!on}>
+          <span class="tl">头 {hi + 1}<small>{p} 行</small></span>
+          <svg viewBox="0 0 {19 * (CW + GAP)} {CW}" class="cells" role="img" aria-label="头 {hi + 1}：{g.text} 落在第 {rowOf(g, p)} 行">
+            {#each Array(p) as _, r}
+              {@const c = count(p, r)}
+              {@const mine = r === rowOf(g, p)}
+              <rect x={r * (CW + GAP)} y="0" width={CW} height={CW} rx="3" class="cell" class:used={c > 0} class:mine class:clash={mine && c > 1} />
+              {#if c > 0}<text x={r * (CW + GAP) + CW / 2} y={CW / 2 + 4} class="cn" class:mine>{c}</text>{/if}
+            {/each}
+          </svg>
+          <span class="same">{#key `${sel}-${hi}`}<span in:fade={t(2)}>{others(p).length ? '同一行还有：' + others(p).map((x) => x.text).join('、') : '这一行只有它'}</span>{/key}</span>
+        </div>
+      {/each}
+    </div>
+
+    <div class="readout">
+      <div class="stat">
+        <span class="v num" class:bad={full.length > 0}>{full.length}<small>个</small></span>
+        <span class="k">和“{g.text}”在每个头都撞上</span>
+        <span class="k2">{full.length ? full.map((x) => x.text).join('、') + '：取回的向量完全一样，查表分不开' : '对每个别的 2-gram，都至少有一个头把两者分开'}</span>
+      </div>
+      <div class="stat">
+        <span class="v num" class:bad={pairs > 0}>{pairs}<small>对</small></span>
+        <span class="k">整段话里在每个头都撞上的 2-gram</span>
+        <span class="k2">一共 {grams.length} 个不同的 2-gram；随机哈希的期望约 {fmtE(expect(k))} 对</span>
+      </div>
+      {#key `${k}-${sel}`}<p class="state" in:fade={t(2)}>
+        {#if k === 1 && full.length}
+          {prevK !== k ? `哈希头从 ${prevK} 个改成 1 个：` : ''}只有一张 11 行的表，15 个 2-gram 挤进 11 行。“{g.text}”所在的那一行还有别人，取回来的是几个 2-gram 混在一起学出来的同一个向量。
+        {:else if full.length}
+          {prevK !== k ? `哈希头从 ${prevK} 个改成 ${k} 个：` : ''}多一个头，就多一个各自独立的行号。“{g.text}”和“{full.map((x) => x.text).join('、')}”还是在每个头都同一行，查表分不开它们，只能靠门按上下文压低。
+        {:else}
+          {prevK !== k ? `哈希头从 ${prevK} 个改成 ${k} 个：` : ''}对任意另一个 2-gram，总有至少一个头把它和“{g.text}”分到不同的行（每个头上都可能有别人和它同一行）。把 {k} 个头取回的向量拼在一起，它的行号组合就和别人都不一样。
+        {/if}
+      </p>{/key}
+    </div>
+  </div>
+  <figcaption class="caption">
+    示意：句子按 Engram 论文图 7 的切法分成 16 个 token；token 编号、乘数和每个头的行数（11、13、17、19）都是为了看得见撞车挑的小数字。哈希写法照 DeepSeek-V4.1-Flash 的 inference/engram.py：编号乘奇数后异或，再对每个头的质数取余。V4.1 每个头的表有 1600 万行以上，每个 token 查 2、3、4 三种长度，各 8 个头。脚本：scripts/ngram-embedding/engram_numbers.py。
+  </figcaption>
+</figure>
+
+<style>
+  .pick { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem; }
+  .lab { font-size: 0.9rem; color: var(--soft); margin-right: 0.4rem; }
+  .hint { text-align: center; margin: 1rem 0 0.5rem; font-size: 0.76rem; color: var(--soft); }
+  .sent { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; max-width: 40rem; margin: 0 auto; }
+  .tok { font: inherit; font-family: var(--font-serif); font-size: 0.92rem; min-height: 32px; padding: 0 0.55rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); cursor: pointer;
+    transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+  .tok:hover { border-color: var(--soft); }
+  .tok:active { transform: scale(0.97); }
+  .tok.pair { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .tok.hit { background: color-mix(in srgb, var(--c-bad) 18%, var(--surface)); border-color: var(--c-bad); box-shadow: inset 0 0 0 0.5px var(--c-bad); color: var(--c-bad-ink); }
+
+  .tables { max-width: 44rem; margin: 1.2rem auto 0; display: flex; flex-direction: column; gap: 0.55rem; }
+  .trow { display: grid; grid-template-columns: 4.2rem 27rem 1fr; align-items: center; gap: 0.8rem; transition: opacity var(--dur-2) var(--ease-out); }
+  .tl { font-size: 0.82rem; color: var(--ink); display: flex; flex-direction: column; line-height: 1.25; }
+  .tl small { font-size: 0.7rem; color: var(--soft); }
+  .cells { width: 100%; display: block; }
+  .cell { fill: var(--surface); stroke: var(--fig-line); stroke-width: 1; transition: fill var(--dur-2) var(--ease-out), stroke var(--dur-2) var(--ease-out); }
+  .cell.used { fill: var(--fig-fill); }
+  .cell.mine { fill: var(--fig-ink); stroke: var(--fig-ink); }
+  .cell.clash { stroke: var(--c-bad); stroke-width: 2; }
+  .cn { font-size: 11px; text-anchor: middle; fill: var(--fig-text); font-variant-numeric: tabular-nums; }
+  .cn.mine { fill: var(--surface); }
+  .same { font-size: 0.74rem; color: var(--soft); line-height: 1.4; min-height: 2.8em; display: flex; align-items: center; }
+
+  .readout { max-width: 44rem; margin: 1.25rem auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; row-gap: 0.6rem; align-items: start; }
+  .stat { display: flex; flex-direction: column; }
+  .v { font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; }
+  .v small { font-size: 0.95rem; font-weight: 600; margin-left: 0.2rem; color: var(--soft); letter-spacing: 0; }
+  .v.bad { color: var(--c-bad-ink); }
+  .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
+  .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
+  .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+</style>

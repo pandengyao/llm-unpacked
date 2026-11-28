@@ -1,0 +1,8 @@
+---
+// 正文里链到另一个组件页。站点部署在子路径下，链接统一从 BASE_URL 拼，不在 MDX 里手写路径。
+import { partById } from '../../data/parts';
+interface Props { id: string; label?: string }
+const { id, label } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+<a href={`${base}${id}/`}>{label ?? partById[id]?.name ?? id}</a>
