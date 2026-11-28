@@ -85,7 +85,7 @@
     <p class="state">{steps[step].note}</p>
   </div>
   <figcaption class="caption">
-    例子取自 vLLM 论文图 6（Kwon 等，2023，arXiv 2309.06180，§4.3）：块大小 4，提示 7 个 token。左边的格子是已经写进缓存的 K、V，标的是对应的词；刚预测出来的词要到下一步当输入时才写入。别的请求占着哪些物理块是示意。真实的 vLLM 默认块大小是 16（§7.2）。
+    例子取自 vLLM 论文图 6（Kwon 等，2023，arXiv 2309.06180，§4.3）：块大小 4，提示 7 个 token。逻辑块里的格子是已经写进缓存的 K、V，标的是对应的词；刚预测出来的词要到下一步当输入时才写入。别的请求占着哪些物理块是示意。真实的 vLLM 默认块大小是 16（§7.2）。
   </figcaption>
 </figure>
 
@@ -122,4 +122,12 @@
   .pblock.mine .pid, .pblock.mine .ptag { color: var(--surface); }
 
   .state { margin: 1.3rem 0 0; min-height: calc(1.7em * 3); font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 36rem) {
+    .steps { flex-wrap: wrap; }
+    .cols { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--space-4) 0.7rem; }
+    .cols > .col:first-child { grid-column: 1 / -1; }
+    .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .col-title { line-height: 1.4; }
+    .ptag { text-align: center; }
+  }
 </style>

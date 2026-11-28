@@ -14,6 +14,12 @@ const topics = await getCollection('topics', (e: any) => e.id.startsWith('zh/'))
 const ready = topics.map((e: any) => e.id.replace(/^zh\//, ''));
 const structure = sections.find((s) => s.id === 'structure')!;
 const systems = sections.find((s) => s.id === 'systems')!;
+const entryIcon = { structure: 'Layers', systems: 'Cpu', models: 'Boxes' };
+const entryNote = {
+  structure: '从分词、位置编码到注意力和输出层。',
+  models: '对照 DeepSeek、Qwen、Kimi 等模型的真实配置。',
+  systems: '从 KV cache、调度到算子、解码与量化。',
+};
 
 // 读者最常卡住的问题（来自知乎、B 站、YouTube 的调研，见 docs/PLAN.md 2.1 节）
 const asked = [
@@ -29,14 +35,36 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
 ---
 <Base>
   <main class="home">
-    <section class="figure-wrap" aria-labelledby="site-title">
+    <header class="hero">
+      <div>
+        <p class="hero-label">大语言模型交互图鉴</p>
+        <h1 id="site-title">LLM <span>Unpacked</span></h1>
+      </div>
+      <div class="hero-aside">
+        <p>从一个 token 的数据流出发，理解 Transformer 里的每个设计。动手改参数、对照真实模型，看看这些设计如何影响计算和推理。</p>
+        <a class="hero-link" href="#transformer">探索结构图</a>
+      </div>
+    </header>
+
+    <section class="figure-wrap" id="transformer" aria-labelledby="diagram-title">
       <ModelDiagram client:load parts={parts} models={models} base={base} ready={ready} />
     </section>
+
+    <nav class="entry-nav" aria-label="探索知识图鉴">
+      {sections.map((s) => (
+        <a class="entry" href={`${base}${s.href}`}>
+          <span class="entry-icon"><Icon name={entryIcon[s.id]} size={20} /></span>
+          <strong>{s.label}</strong>
+          <span class="entry-note">{entryNote[s.id]}</span>
+          <span class="entry-go" aria-hidden="true"><Icon name="ChevronRight" size={17} /></span>
+        </a>
+      ))}
+    </nav>
 
     <section class="asked" aria-labelledby="asked-title">
       <div class="sec-head">
         <h2 id="asked-title">大家最常卡住的问题</h2>
-        <p>从这几个问题开始。</p>
+
       </div>
       <ol class="q-list">
         {asked.map((a) => {
@@ -61,31 +89,72 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
         <div class="sec-head">
           <h2 id={`wall-${sec.id}`}>{sec.label}</h2>
           <p>{sec.tagline}</p>
-          <a class="more" href={`${base}${sec.href}`}>{sec.label}总览<Icon name="ArrowRight" size={14} /></a>
+          <a class="more" href={`${base}${sec.href}`}>打开总览<Icon name="ChevronRight" size={16} /></a>
         </div>
+        <nav class="jump-nav" aria-label={`${sec.label}分组`}>
+          {sec.groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
+        </nav>
         <Catalog groups={toGroups(sec)} ready={ready} />
       </section>
     ))}
   </main>
 </Base>
 <style>
-  .home { max-width: 82rem; margin: 0 auto; padding: 0 2.5rem 6rem; }
+  .home { width: 100%; max-width: var(--max-home); margin: 0 auto; padding: 0 var(--gutter) 6rem; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); align-items: end; gap: var(--space-8); padding-block: clamp(2.3rem, 3.5vw, 3.65rem) var(--space-6); }
+  .hero-label { color: var(--brand); font-size: 0.85rem; font-weight: 650; letter-spacing: 0.12em; margin: 0 0 var(--space-2); }
+  .hero h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: clamp(3.15rem, 7.25vw, 7rem); font-weight: 680; line-height: 1.03; letter-spacing: -0.06em; }
+  .hero h1 span { color: var(--brand); }
+  .hero-aside { padding-bottom: 0.15rem; }
+  .hero-aside p { margin: 0 0 0.65rem; font-size: 0.98rem; line-height: 1.75; text-wrap: pretty; }
+  .hero-link { color: var(--brand); border-bottom: 1px solid var(--brand-line); font-size: 0.86rem; font-weight: 650; transition: border-color var(--dur-1) var(--ease-out); }
+  .hero-link:hover { border-color: var(--brand); }
 
-  .figure-wrap { margin-top: 2.5rem; }
+  .entry-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--space-8); border-block: 1px solid var(--rule); }
+  .entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--space-3); padding: var(--space-4); transition: background var(--dur-1) var(--ease-out); }
+  .entry + .entry { border-left: 1px solid var(--line); }
+  .entry:hover { background: var(--brand-wash); }
+  .entry-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 2.6rem; aspect-ratio: 1; color: var(--brand); background: var(--brand-wash); border-radius: var(--r-sm); }
+  .entry strong { font-size: 0.97rem; color: var(--ink); }
+  .entry-note { grid-column: 2; font-size: 0.82rem; color: var(--soft); }
+  .entry-go { grid-column: 3; grid-row: 1 / 3; color: var(--brand); transition: transform var(--dur-1) var(--ease-out); }
+  .entry:hover .entry-go { transform: translateX(2px); }
+  .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-6); }
+  .sec-head h2 { flex: 1 0 75%; font-size: clamp(1.55rem, 2.25vw, 2.15rem); line-height: 1.2; margin: 0; }
+  .sec-head p { margin: var(--space-2) 0 0; font-size: 0.94rem; color: var(--soft); }
+  .more { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.88rem; color: var(--brand); font-weight: 600; white-space: nowrap; }
+  .more:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 
-  .sec-head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 1.5rem; }
-  .sec-head h2 { font-size: 1.45rem; margin: 0; }
-  .sec-head p { margin: 0; font-size: 0.92rem; color: var(--soft); }
-  .more { margin-left: auto; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.86rem; color: var(--brand); font-weight: 550; white-space: nowrap; }
-
-  .asked { margin-top: 5rem; }
-  .q-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 2.75rem; }
+  .asked, .wall { margin-top: clamp(3.5rem, 6vw, 6rem); }
+  .q-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
   .q-list a { display: flex; flex-direction: column; gap: 0.55rem; height: 100%; padding: 1.05rem 0 1.1rem; border-top: 1px solid var(--line); }
   .q-list a:hover .q-text { color: var(--brand); }
   .q-text { font-family: var(--font-serif); font-size: 1.08rem; color: var(--ink); line-height: 1.7; transition: color var(--dur-1) var(--ease-out); text-wrap: pretty; max-width: 34em; }
   .q-part { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.8rem; color: var(--soft); }
-  .q-go { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--brand); font-weight: 550; }
-  .q-soon { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--soft); }
+  .q-go, .q-soon { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .q-go { color: var(--brand); font-weight: 600; }
+  .jump-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 0 var(--space-6); }
+  .jump-nav a { padding: 0.35rem 0.75rem; font-size: 0.84rem; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); }
+  .jump-nav a:hover { color: var(--brand); border-color: var(--brand-line); background: var(--brand-wash); }
 
-  .wall { margin-top: 5rem; }
+  @media (max-width: 64rem) {
+    .hero { grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem); gap: var(--space-4); }
+  }
+  @media (max-width: 48rem) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+    .hero-aside { max-width: 31rem; }
+    .entry { padding: var(--space-3); grid-template-columns: minmax(0, 1fr) auto; }
+    .entry-icon { display: none; }
+    .entry-note { grid-column: 1; }
+    .entry-go { grid-column: 2; }
+  }
+  @media (max-width: 35rem) {
+    .hero h1 { font-size: clamp(2.75rem, 11.8vw, 4.5rem); }
+    .entry-nav, .q-list { grid-template-columns: minmax(0, 1fr); }
+    .entry { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .entry-icon { display: grid; }
+    .entry-note { grid-column: 2; }
+    .entry-go { grid-column: 3; }
+    .entry + .entry { border-left: 0; border-top: 1px solid var(--line); }
+  }
 </style>

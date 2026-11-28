@@ -235,8 +235,20 @@
   .how strong { color: var(--ink); font-weight: 600; }
   .base-sw { border: 1.5px solid var(--fig-soft); box-sizing: border-box; }
   /* 图注固定高度：各模型的口径说明长短不一，不让下面的正文跟着跳 */
-  .calc { scroll-margin-top: calc(var(--header) + 1rem); }
+  .calc { scroll-margin-top: 0.5rem; }
   :global(html.kv-deeplink) .calc:not([data-ready]) .figure-body, :global(html.kv-deeplink) .calc:not([data-ready]) .how { visibility: hidden; }
   .calc :global(.caption) { min-height: 183px; box-sizing: border-box; }
   .cav { color: var(--text); }
+  @container (max-width: 34rem) {
+    .slider { grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.7rem; row-gap: 0; }
+    .track-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .slider output { grid-column: 2; grid-row: 1; }
+    .ticks span:nth-child(even) { display: none; }
+    .bars { grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: 0.65rem; }
+    .axis .tk:last-of-type { visibility: hidden; }
+    .axis .tk:nth-child(3) { inset-inline-start: auto !important; inset-inline-end: 0; transform: none; }
+    .gpu-l { transform: translateX(-65%); }
+    .limit-note { height: auto; min-height: 3.6em; }
+    .how { padding-inline: 1rem; }
+  }
 </style>

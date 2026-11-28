@@ -143,4 +143,9 @@
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 34rem) {
+    .trow { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0.3rem 0.6rem; }
+    .cells { grid-column: 1 / -1; grid-row: 2; }
+    .same { min-height: 0; justify-content: flex-end; text-align: right; }
+  }
 </style>

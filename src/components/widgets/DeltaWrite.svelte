@@ -213,4 +213,7 @@
   @media (prefers-reduced-motion: reduce) {
     .kb, .vb, .ob, .tb, .band { transition: none; }
   }
+  @container (max-width: 26rem) {
+    .steps { flex-wrap: wrap; justify-content: center; border-left: 0; padding-left: 0; }
+  }
 </style>

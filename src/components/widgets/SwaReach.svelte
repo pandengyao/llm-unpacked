@@ -134,4 +134,8 @@
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .bad-t { color: var(--c-bad-ink); }
+  @container (max-width: 26rem) {
+    .slider { width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; }
+    .slider input { min-width: 0; }
+  }
 </style>

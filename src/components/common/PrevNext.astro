@@ -20,7 +20,10 @@ const others = readyIds.filter((r) => r !== id && partById[r]);
   </nav>
 )}
 {others.length > 0 && (
-  <p class="ready-row">已写好完整讲解：{others.map((r, i) => <>{i > 0 && <span class="sep">·</span>}<a href={`${base}${r}/`} set:html={rich(partById[r].name)} /></>)}</p>
+  <details class="ready-index">
+    <summary>全部组件讲解</summary>
+    <p class="ready-row">{others.map((r, i) => <>{i > 0 && <span class="sep">·</span>}<a href={`${base}${r}/`} set:html={rich(partById[r].name)} /></>)}</p>
+  </details>
 )}
 <style>
   .pn { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 3rem; }
@@ -30,7 +33,10 @@ const others = readyIds.filter((r) => r !== id && partById[r]);
   .pn-k { font-size: 0.75rem; color: var(--soft); }
   .pn-t { font-size: 0.98rem; font-weight: 600; color: var(--ink); }
   .pn-t.soon { font-weight: 500; color: var(--soft); }
-  .ready-row { margin: 1rem 0 0; font-size: 0.82rem; color: var(--soft); }
+  .ready-index { margin-top: var(--space-6); padding-block: var(--space-3); border-block: 1px solid var(--line); }
+  .ready-index summary { color: var(--soft); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+  .ready-index summary:hover { color: var(--brand); }
+  .ready-row { margin: var(--space-3) 0 0; font-size: 0.82rem; color: var(--soft); }
   .ready-row a { color: var(--ink); font-weight: 550; }
   .ready-row a:hover { color: var(--brand); }
   .ready-row .sep { margin: 0 0.5rem; color: var(--faint); }

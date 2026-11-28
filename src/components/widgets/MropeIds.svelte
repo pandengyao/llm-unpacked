@@ -49,16 +49,18 @@
       {#each before as w, i}
         <span class="txt"><span class="tw">{w}</span><span class="pid num">{mode === '1d' ? i : fmtM([i, i, i])}</span></span>
       {/each}
-      <div class="img" style="width: {gridW}px; grid-template-columns: repeat({W}, {CW}px)" role="radiogroup" aria-label="图像 token，点一块选中">
-        {#each Array(H) as _, r}
-          {#each Array(W) as _, c}
-            <button type="button" class="patch" role="radio" aria-checked={selR === r && selC === c}
-              class:pair={r === below && c === selC}
-              style="--sh: {shade(r, c) * 100}%" onclick={() => { selR = r; selC = c; }}>
-              <span class="pid num">{mode === '1d' ? id1(r, c) : fmtM(idm(r, c))}</span>
-            </button>
+      <div class="image-window">
+        <div class="img" style="--grid-width: {gridW}px; --grid-cols: {W}" role="radiogroup" aria-label="图像 token，点一块选中">
+          {#each Array(H) as _, r}
+            {#each Array(W) as _, c}
+              <button type="button" class="patch" role="radio" aria-checked={selR === r && selC === c}
+                class:pair={r === below && c === selC}
+                style="--sh: {shade(r, c) * 100}%" onclick={() => { selR = r; selC = c; }}>
+                <span class="pid num">{mode === '1d' ? id1(r, c) : fmtM(idm(r, c))}</span>
+              </button>
+            {/each}
           {/each}
-        {/each}
+        </div>
       </div>
       {#each after as w, i}
         <span class="txt"><span class="tw">{w}</span><span class="pid num" class:jump={i === 0}>{mode === '1d' ? after1[i] : fmtM([afterM[i], afterM[i], afterM[i]])}</span></span>
@@ -105,7 +107,7 @@
   .tw { font-family: var(--font-serif); font-size: 1rem; color: var(--ink); white-space: nowrap; }
   .pid { font-size: 0.7rem; color: var(--soft); white-space: nowrap; }
   .txt .pid.jump { color: var(--ink); }
-  .img { display: grid; gap: 4px; flex: none; }
+  .img { display: grid; grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr)); width: var(--grid-width); gap: 4px; flex: none; }
   .patch { height: 40px; padding: 0; border: none; border-radius: 3px; cursor: pointer; font: inherit;
     background: color-mix(in srgb, var(--fig-ink) var(--sh), var(--surface)); box-shadow: inset 0 0 0 1px transparent;
     display: grid; place-items: end center; padding-bottom: 3px; transition: box-shadow var(--dur-1) var(--ease-out); }
@@ -121,4 +123,10 @@
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; min-height: 1.4em; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 34rem) {
+    .modes, .ws { flex-wrap: wrap; justify-content: center; }
+    .seq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; justify-content: center; }
+    .image-window { grid-column: 1 / -1; width: 100%; overflow-x: auto; }
+    .img { width: min(var(--grid-width), 100%); min-width: calc(var(--grid-cols) * 2.45rem); margin-inline: auto; }
+  }
 </style>

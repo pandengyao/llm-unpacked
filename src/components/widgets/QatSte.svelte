@@ -149,4 +149,9 @@
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; }
   .state { max-width: 44rem; min-height: calc(1.7em * 3); margin: 1rem auto 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 34rem) {
+    .row { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+    .plane { max-width: 20rem; margin-inline: auto; }
+    .readout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 </style>

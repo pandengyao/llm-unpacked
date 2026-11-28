@@ -7,7 +7,7 @@
   // - 悬停或聚焦一块：其他部分变淡，下方说明栏换成这一块的名字和它回答的问题。
   // - 选一个模型：图上的标签换成这个模型的组件，变了的标签短暂加粗；说明栏写明“现在显示的是某某模型”；
   //   下方展开这个模型每一层的注意力类型。
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Part } from '../../data/parts';
   import type { Model } from '../../data/models';
   import layerPatterns from '../../data/layer-patterns.json';
@@ -26,6 +26,13 @@
   let byId = $derived(Object.fromEntries(parts.map((p) => [p.id, p])));
   // 开发时的自检：每次换模型后检查文字有没有互相压住，或者超出它所在的框。只在 npm run dev 里跑
   let svgEl: SVGSVGElement | undefined = $state();
+  let canvas: HTMLDivElement | undefined = $state();
+  function showStage(x: number) {
+    if (!canvas || !svgEl) return;
+    const left = x / 1264 * svgEl.getBoundingClientRect().width;
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    canvas.scrollTo({ left, behavior });
+  }
   $effect(() => {
     void modelId;
     if (!import.meta.env.DEV || !svgEl) return;
@@ -115,7 +122,17 @@
     if (id === modelId) return;
     prevName = model?.name ?? '通用结构';
     modelId = id;
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('model', id);
+    else url.searchParams.delete('model');
+    history.replaceState(history.state, '', url);
   }
+  onMount(() => {
+    const id = new URLSearchParams(location.search).get('model');
+    if (id && models.some((m) => m.id === id)) {
+      modelId = id;
+    }
+  });
   // 中文和英文名之间才加空格
   const sp = (name: string) => (/^[A-Za-z0-9]/.test(name) ? ` ${name} ` : name);
   // 说明栏里的简写：注意力只写种类名，残差流只写条数
@@ -150,7 +167,7 @@
     if (id === 'residual-stream') return model?.residual ? `残差流（${model.residual.name}：每个词 ${model.residual.streams} 条）` : '残差流';
     if (model && id === 'dsa' && kinds.includes('qsa') && !kinds.includes('dsa')) return 'QSA（Qwen 的按块稀疏注意力，和 DSA 同一类）';
     if (model && id === 'csa' && showKinds.includes('csa2')) return 'CSA2（V4.1 的压缩稀疏注意力，和 CSA 同一类）';
-        if (model && id === 'rope' && posUnknown) return 'RoPE（这个模型的 config 有 rope_theta，但没写明注意力层是否使用）';
+    if (model && id === 'rope' && posUnknown) return 'RoPE（这个模型的 config 有 rope_theta，但没写明注意力层是否使用）';
     if (model && id === 'nope' && model.position.length === 0) return '相对位置偏置（不用 RoPE，归在“不加位置编码”这一页）';
     return byId[id].full ?? byId[id].name;
   };
@@ -178,14 +195,26 @@
   const lane = (i: number) => Y - 8 + i * 4;  // 残差流里每个词的车道
 </script>
 
-<figure class="diagram" aria-labelledby="site-title">
+<figure class="diagram" aria-labelledby="diagram-title">
   <figcaption class="head">
-    <h1 id="site-title">大模型为什么长成现在这样</h1>
-    <p class="lede">从 GPT-2 到 DeepSeek、Qwen、Kimi，大模型的骨架没怎么变，变的是里面的组件：位置编码换成了 RoPE，注意力为了少占显存有了 GQA、MLA 和线性注意力，FFN 换成了每次只用一小部分专家的 MoE。下面是一个词生成出来要经过的每一块：悬停看它回答的问题，点进去就是那一页；也可以换成一个真实模型，看它在每一块上怎么选。</p>
+    <div>
+      <h2 id="diagram-title">Transformer 结构图</h2>
+      <p>从分词到下一个 token</p>
+    </div>
+    <span class="key"><span aria-hidden="true"></span>残差流</span>
   </figcaption>
 
-  <div class="canvas" onmouseleave={() => (hover = null)} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hover = null; }} role="group" aria-label="大语言模型的结构图">
-    <svg viewBox="28 0 1226 296" class="fig" class:has-model={!!model} bind:this={svgEl}>
+  <div class="models">
+    <ModelPicker value={modelId} onpick={pick} label="模型结构" general />
+  </div>
+
+  <nav class="pan-nav" aria-label="跳到图中的阶段">
+    <button type="button" onclick={() => showStage(0)}>输入</button>
+    <button type="button" onclick={() => showStage(325)}>Transformer 层</button>
+    <button type="button" onclick={() => showStage(940)}>输出</button>
+  </nav>
+  <div class="canvas" bind:this={canvas} tabindex="0" onmouseleave={() => (hover = null)} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hover = null; }} role="group" aria-label="大语言模型的结构图">
+    <svg viewBox="0 0 1264 304" class="fig" class:has-model={!!model} bind:this={svgEl}>
       <defs>
         <marker id="md-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--fig-soft)" />
@@ -194,6 +223,12 @@
           <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--c-residual)" />
         </marker>
       </defs>
+
+      <g class="stages" aria-hidden="true">
+        <text x="28" y="25">输入</text><line x1="66" y1="21" x2="280" y2="21" />
+        <text x="344" y="25">Transformer 层</text><line x1="452" y1="21" x2="918" y2="21" />
+        <text x="964" y="25">输出</text><line x1="1002" y1="21" x2="1240" y2="21" />
+      </g>
 
       <!-- 1. 分词：一句话切成 5 个 token，竖排，和右边每一行向量对齐 -->
       <a href={href('tokenizer')} onmouseenter={on('tokenizer')} onfocus={on('tokenizer')} class="hit" class:dim={isDim(['tokenizer'])} aria-label="分词">
@@ -223,7 +258,7 @@
 
       <!-- 3. 重复的层：浅灰底框 + 右上角“× N 层” -->
       <g class="layer">
-        <rect x={L0} y="30" width={L1 - L0} height="240" rx="12" class="layer-box" />
+        <rect x={L0} y="34" width={L1 - L0} height="240" rx="12" class="layer-box" />
         {#key bump.n}<text x={L1 - 14} y="50" class="times" class:fresh={bump.n > 0}>{nLabel}</text>{/key}
         <!-- 残差流：从 Embedding 的输出开始，贯穿每一层，最后接到输出 -->
       <a href={href(model?.residual ? 'hyper-connections' : 'residual')} onmouseenter={on('residual-stream')} onfocus={on('residual-stream')} class="hit stream-hit" class:dim={isDim(['residual-stream', 'residual', 'rmsnorm', 'hyper-connections', ...attnIds, ffnId, posId])} aria-label="残差流">
@@ -308,13 +343,17 @@
       </g>
 
       <!-- 4. 最后一层之后：只取最后一个词的向量，过 Norm 和输出层，变成整张词表上的概率 -->
-      <g class:dim={isDim(['sampling'])} onmouseenter={() => (hover = null)} role="presentation">
+      <g class:dim={isDim(['sampling', 'rmsnorm', 'lm-head'])}>
         <path d="M 948 {lane(tokens.length - 1)} C 958 {lane(tokens.length - 1)}, 958 {Y}, 966 {Y}" class="lane last" />
-        <rect x="968" y={Y - 14} width="46" height="28" rx="6" class="norm" />
-        <text x="991" y={Y + 4.5} class="norm-t">Norm</text>
+        <a href={href('rmsnorm')} onmouseenter={on('rmsnorm')} onfocus={on('rmsnorm')} class="hit" aria-label="输出前归一化">
+          <rect x="968" y={Y - 14} width="46" height="28" rx="6" class="norm" />
+          <text x="991" y={Y + 4.5} class="norm-t">Norm</text>
+        </a>
         <line x1="1014" y1={Y} x2="1028" y2={Y} class="branch" marker-end="url(#md-arrow)" />
-        <rect x="1030" y={Y - 18} width="66" height="36" rx="8" class="op ffn" />
-        <text x="1063" y={Y + 5} class="op-t">输出层</text>
+        <a href={href('lm-head')} onmouseenter={on('lm-head')} onfocus={on('lm-head')} class="hit" aria-label="输出层">
+          <rect x="1030" y={Y - 18} width="66" height="36" rx="8" class="op ffn" />
+          <text x="1063" y={Y + 5} class="op-t">输出层</text>
+        </a>
         <text x="1063" y={Y + 32} class="op-s small">d → 词表分数</text>
         <text x="1028" y={Y - 30} class="note">只取最后一个词“本”</text>
       </g>
@@ -345,17 +384,16 @@
         <span class="hint-q">图上标了浅灰底的是它和通用结构不同的地方：注意力用 <span class="hint-in">{attnLines.join(' / ')}</span>、FFN 用 <span class="hint-in">{ffnLabel}</span>、共 <span class="hint-in">{model.layers} {model.blocksNote ? '个处理前文的块' : '层'}</span>。</span>
       {:else if changed.length}
         <span class="hint-q">和{sp(prevName)}比：{#each changed.slice(0, 4) as c, i}{i ? '；' : ''}{c.what} <span class="hint-in">{c.from} → {c.to}</span>{/each}{changed.length > 4 ? `；另有 ${changed.length - 4} 处` : ''}。</span>
-      {:else}
+      {:else if prevName}
         <span class="hint-q">和{sp(prevName)}比，图上的标签没有变。</span>
+      {:else}
+        <span class="hint-q">图中显示该模型的注意力、FFN 和位置编码配置。</span>
       {/if}
     {:else}
-      <span class="hint-q">这是大多数模型共有的结构。</span>
+      <span class="hint-name solo">通用结构</span>
+      <span class="hint-q">{prevName ? `已从 ${prevName} 切回通用结构。` : '悬停或用 Tab 聚焦模块查看说明，点击打开讲解。'}</span>
     {/if}
   </p>
-
-  <div class="models">
-    <ModelPicker value={modelId} onpick={pick} general />
-  </div>
 
   {#if model}
     <div class="detail" transition:reveal={{ d: 3 }}>
@@ -366,7 +404,7 @@
         <a class="src" href={model.configUrl} target="_blank" rel="noopener">数据来自 config.json</a>
       </div>
       <div class="strip" role="img" aria-label="{model.layers} 层：{legend.map(([p, n]) => `${nameOf(p)} ${n} 层`).join('，')}">
-        {#each layers as l}<span data-k={l} style="background: {tone[l] ?? 'var(--fig-ink)'}"></span>{/each}
+        {#each layers as l, i}<span data-k={l} title="第 {i + 1} 层：{nameOf(l)}" style="background: {tone[l] ?? 'var(--fig-ink)'}"></span>{/each}
       </div>
       {#if model.loop}
         <div class="strip-mark" style="--a: {model.loop.from / layers.length}; --b: {model.loop.to / layers.length}">
@@ -383,25 +421,41 @@
         </ul>
         <span class="dir">第 1 层 → 第 {model.layers} 层</span>
       </div>
-      <p class="hl">{model.highlight}</p>
+      <p class="hl">{model.highlight} <a class="src model-link" href={`${base}models/${model.id}/`}>查看模型配置</a></p>
       </div>{/key}
     </div>
   {/if}
+  <details class="diagram-notes">
+    <summary>结构说明</summary>
+    <p>从 GPT-2 到 DeepSeek、Qwen、Kimi，大模型的骨架没怎么变，变的是里面的组件：位置编码换成了 RoPE，注意力为了少占显存有了 GQA、MLA 和线性注意力，FFN 换成了每次只用一小部分专家的 MoE。图里是一枚 token 生成出来要经过的每一块。换一个真实模型，可以看到它在每一块上怎么选。</p>
+  </details>
 </figure>
 
 <style>
-  .diagram { margin: 0; padding: 1.75rem 2rem 1.75rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-sm); }
-  /* 卡片的头部就是全站的开场：标题 + 一段话，横跨整张卡片，不再单独占一块 */
-  .head { margin: 0 0 0.5rem; }
-  .head h1 { font-size: 2rem; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 0.7rem; font-weight: 650; }
-  .lede { margin: 0; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.9; color: var(--text); text-wrap: pretty; }
-
-  .canvas { margin: 0 -0.5rem; }
+  .diagram { margin: 0; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--surface); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: 1.2rem clamp(1rem, 2vw, 1.6rem) 1rem; }
+  .head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem var(--space-4); }
+  .head h2 { margin: 0; font-size: clamp(1.15rem, 1.6vw, 1.38rem); }
+  .head p { margin: 0; color: var(--soft); font-size: 0.85rem; }
+  .key { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--soft); }
+  .key span { width: 1.3rem; height: 3px; border-radius: 3px; background: var(--c-residual); }
+  .models { position: relative; z-index: 2; padding: 0.75rem clamp(1rem, 2vw, 1.6rem); border-block: 1px solid var(--line); background: var(--side-bg); }
+  .pan-nav { display: none; }
+  .canvas {
+    padding: 0.35rem 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--diagram-bg);
+    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 1.25rem 1.25rem;
+  }
+  .canvas:focus-visible { outline-offset: -3px; }
+  .stages text { font-size: 12px; font-weight: 600; fill: var(--fig-text); }
+  .stages line { stroke: var(--fig-line); }
   .fig { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font-ui); }
   a { cursor: pointer; }
   .hit, .dim, g { transition: opacity var(--dur-2) var(--ease-out); }
   /* 悬停一块时，其余几块退到 0.5：看得出在说哪一块，又不至于整张图忽明忽暗 */
-  .dim { opacity: 0.5; }
+  .dim { opacity: 0.52; }
   .hit-bg { fill: transparent; transition: fill var(--dur-1) var(--ease-out), stroke var(--dur-1) var(--ease-out); }
   .hit:hover .hit-bg, .hit:focus-visible .hit-bg { fill: var(--brand-wash); stroke: var(--brand-line); }
   .hit:focus-visible { outline: none; }
@@ -430,7 +484,7 @@
   .branch { fill: none; stroke: var(--fig-soft); stroke-width: 1.5; stroke-linejoin: round; }
   .branch.thin { stroke-dasharray: 3 3; }
 
-  .layer-box { fill: color-mix(in srgb, var(--fig-fill) 60%, var(--surface)); }
+  .layer-box { fill: color-mix(in srgb, var(--fig-fill) 70%, var(--surface)); stroke: var(--fig-line); stroke-dasharray: 4 3; }
   .times { font-size: 13px; font-weight: 600; fill: var(--fig-ink); text-anchor: end; font-variant-numeric: tabular-nums; }
 
   .norm { fill: var(--surface); stroke: var(--fig-soft); stroke-width: 1.25; }
@@ -439,8 +493,10 @@
   .op.attn { fill: var(--surface); stroke: var(--fig-soft); }
   .op.ffn { fill: var(--surface); stroke: var(--fig-soft); }
   .hit:hover .op, .hit:focus-visible .op { stroke: var(--brand); }
-  .hit:hover .op.split, .hit:focus-visible .op.split { stroke: var(--fig-soft); }
+  .hit:hover .op.split { stroke: var(--fig-soft); }
+  .hit:focus-visible .half { stroke: var(--brand); }
   .hit:hover .norm, .hit:focus-visible .norm { stroke: var(--brand); }
+  .stream-hit:focus-visible .stream-band { stroke: var(--c-residual); stroke-width: 2; }
   .a-cell { fill: var(--fig-ink); }
   .cell { fill-opacity: 0.75; }
   .op-t { font-size: 14px; font-weight: 650; fill: var(--ink); text-anchor: middle; }
@@ -454,8 +510,8 @@
   .divider { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 2.5; }
   .pos { fill: var(--surface); stroke: var(--fig-soft); stroke-width: 1.1; }
   .pos-t { font-size: 11px; fill: var(--ink); text-anchor: middle; }
-  .ready-tag { fill: var(--brand-wash); stroke: var(--brand-line); stroke-width: 1; }
-  .ready-t { font-size: 11px; fill: var(--brand); text-anchor: middle; font-weight: 600; font-family: var(--font-ui); }
+  .ready-tag { fill: var(--surface); stroke: var(--fig-soft); stroke-width: 1; }
+  .ready-t { font-size: 11px; fill: var(--ink); text-anchor: middle; font-weight: 600; font-family: var(--font-ui); }
   .hit:hover .ready-tag, .hit:focus-visible .ready-tag { stroke: var(--brand); stroke-width: 1.5; }
   .hit:hover .pos, .hit:focus-visible .pos { stroke: var(--brand); stroke-width: 1.5; }
   .plus { fill: var(--surface); stroke: var(--c-residual); stroke-width: 1.5; }
@@ -474,28 +530,23 @@
   @keyframes fresh-in { from { opacity: 0; } }
   @keyframes fresh-mark { 0%, 60% { stroke: var(--fig-fill); stroke-width: 7px; } 100% { stroke: transparent; stroke-width: 7px; } }
 
-  .hint { display: grid; grid-template-columns: auto auto; justify-content: center; align-content: start; column-gap: 0.6rem; row-gap: 0.2rem; height: calc(1.6em * 3 + 0.2rem); overflow: hidden; margin: 0 auto; max-width: 62rem; font-size: 0.94rem; line-height: 1.6; text-align: center; }
-  .hint-name { grid-row: 1; grid-column: 1; }
-  .hint-tag { grid-row: 1; grid-column: 2; align-self: center; }
-  .hint-q { grid-row: 2; grid-column: 1 / -1; }
+  .hint { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: baseline; gap: 0.2rem 0.7rem; min-height: 5rem; margin: 0; padding: 0.8rem clamp(1rem, 2vw, 1.6rem); font-size: 0.88rem; line-height: 1.6; }
+  .hint-name { grid-row: 1; grid-column: 1; color: var(--ink); font-weight: 650; }
+  .hint-tag { grid-row: 1; grid-column: 2; font-size: 0.75rem; color: var(--brand); }
+  .hint-q { grid-row: 2; grid-column: 1 / -1; color: var(--soft); }
   .hint-name.solo { grid-column: 1 / -1; }
-  .hint-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .hint-name { color: var(--ink); font-weight: 650; }
-  .hint-q { color: var(--soft); }
   .hint-in { color: var(--ink); }
-  .hint-tag { font-size: 0.74rem; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--wash); color: var(--soft); }
-  .hint-tag.ok { background: var(--brand-wash); color: var(--brand); }
-
-  /* 模型选择：画成图的一部分。底色和“× N 层”那块一样，按钮和图里的方框同一种样子（小圆角、细线、12.5px），
-     左边和图的内容对齐，不另起一套胶囊按钮 */
-  .models { margin: 0.5rem 0 0; padding: 0.9rem 1.1rem 1rem; border-radius: 12px; background: color-mix(in srgb, var(--fig-fill) 60%, var(--surface)); }
-
-  .detail { max-width: 52rem; margin: 1.6rem auto 0; }
-  .strip-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.5rem; }
+  .detail { margin: 0 clamp(1rem, 2vw, 1.6rem); border-top: 1px solid var(--line); padding-block: var(--space-4); }
+  .diagram-notes { border-top: 1px solid var(--line); padding: 0.6rem clamp(1rem, 2vw, 1.6rem); font-size: 0.82rem; }
+  .diagram-notes summary { cursor: pointer; color: var(--soft); }
+  .diagram-notes summary:hover { color: var(--ink); }
+  .diagram-notes p { max-width: var(--measure); line-height: 1.75; color: var(--text); }
+  .model-link { white-space: nowrap; text-decoration: underline; text-underline-offset: 0.2em; }
+  .strip-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-bottom: 0.5rem; }
   .strip-title { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
   .src { font-size: 0.78rem; color: var(--brand); }
   .strip { display: flex; align-items: flex-end; gap: 2px; height: 24px; }
-  .strip span { flex: 1; min-width: 2px; height: 100%; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fig-ink) 14%, transparent); }
+  .strip span { flex: 1; min-width: 0; height: 100%; border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fig-ink) 14%, transparent); }
   .strip span[data-k='swa'] { height: 45%; }
   .strip-foot { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.55rem; font-size: 0.8rem; color: var(--soft); }
   .strip-mark { position: relative; height: 1.5rem; margin-top: 0.35rem; font-size: 0.76rem; color: var(--ink); }
@@ -511,7 +562,19 @@
   .sw { width: 10px; height: 10px; border-radius: 2px; }
   .sw[data-k='swa'] { height: 5px; align-self: flex-end; margin-bottom: 0.2em; }
   .dir { color: var(--soft); white-space: nowrap; }
-  .hl { margin: 1rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.85; color: var(--text); text-align: center; }
+  .hl { margin: 1rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.85; color: var(--text); }
 
 
+  @media (max-width: 67rem) {
+    .canvas { overflow-x: auto; }
+    .fig { min-width: 66rem; }
+    .pan-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); }
+    .pan-nav button { min-height: 2rem; padding: 0 0.65rem; font: inherit; font-size: 0.8rem; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); background: var(--surface); cursor: pointer; }
+    .pan-nav button:hover, .pan-nav button:focus-visible { border-color: var(--brand); color: var(--brand); }
+  }
+  @media (max-width: 39rem) {
+    .hint { min-height: 6.3rem; }
+    .strip { gap: 1px; }
+    .strip-foot { flex-direction: column; gap: var(--space-2); }
+  }
 </style>

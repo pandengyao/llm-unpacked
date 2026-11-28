@@ -65,6 +65,30 @@ FA2 论文里那两处改动不难看出为什么：旧的累积 $\tilde O$ 乘�
 
 反向也一样划算。标准做法把 $P$ 存下来供反向用，那又是 N×N 个数字来回搬。FlashAttention 只存 $O$ 和每行的 logsumexp $L = m + \log \ell$，反向时用片上的 $Q$、$K$、$V$ 块重算出 $S$、$P$。多算 13% 的浮点运算，换掉一次 N×N 的写入加读取。
 
+### 合并一行的两个分数块
+
+下面用标量 $v$ 演示先后读两个非空块时，怎样把旧累积量换到新基准。实际注意力里的 $v$ 是向量，同一个换算系数会乘到它的每一维。
+
+```python
+from math import exp
+
+def online_weighted_sum(blocks):
+    maximum, total, weighted = float("-inf"), 0.0, 0.0
+    for scores, values in blocks:
+        new_maximum = max(maximum, max(scores))
+        rescale = exp(maximum - new_maximum)
+        weights = [exp(score - new_maximum) for score in scores]
+        total = total * rescale + sum(weights)
+        weighted = weighted * rescale + sum(
+            weight * value for weight, value in zip(weights, values)
+        )
+        maximum = new_maximum
+    return weighted / total
+
+# 与把两个分数一起做 softmax 后乘对应的 v 一致。
+online_weighted_sum([([0.0], [2.0]), ([1.0], [4.0])])  # 约 3.462
+```
+
 ## 四代各自在解决什么
 
 第一代的解释只覆盖了“显存读写”这一个瓶颈。可后面每出一代都还有明显加速，说明还有别的瓶颈。按论文的顺序看，四代各解决一个：

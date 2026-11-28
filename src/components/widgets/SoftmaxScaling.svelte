@@ -231,4 +231,11 @@
   .batch.on { opacity: 1; }
   .batch { grid-column: 1 / -1; min-height: calc(1.6em * 2); margin: 0; font-size: 0.82rem; line-height: 1.6; color: var(--soft); }
   .batch b { color: var(--ink); font-weight: 650; }
+  @container (max-width: 34rem) {
+    .mode-note { height: auto; min-height: calc(1.6em * 2); }
+  }
+  @container (max-width: 26rem) {
+    .chart { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.25rem; }
+    .word { font-size: 0.86rem; }
+  }
 </style>

@@ -89,7 +89,7 @@
     </div>
 
     <div class="panes">
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="各分数块的累积结果" tabindex="0">
         <table>
           <thead>
             <tr><th scope="col">块</th><th scope="col">m</th><th scope="col">旧 Õ、ℓ 乘</th><th scope="col">Õ（未归一化）</th><th scope="col">ℓ</th><th scope="col">目前的 O = Õ/ℓ</th></tr>
@@ -170,6 +170,8 @@
   /* 行数随块数变；给区域留足 8 行的高度，换块数时下面的读数不上下跳 */
   .panes { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.75fr); gap: 1.2rem; align-items: start; margin-top: 1rem; min-height: 19rem; }
   /* 行数随块数变，表格高度也跟着变；把行高固定，右侧的平面图和下面的读数就不会跳 */
+  .table-wrap { overflow-x: auto; }
+  .table-wrap:focus-visible { outline-offset: -2px; }
   table { width: 100%; margin: 0; border-collapse: collapse; font-size: 0.78rem; }
   th { text-align: left; font-weight: 500; color: var(--soft); font-size: 0.72rem; padding: 0 0.35rem 0.35rem; font-family: var(--font-ui); white-space: nowrap; }
   td { padding: 0 0.35rem; color: var(--text); border-top: 1px solid var(--hair); height: 30px; white-space: nowrap; }
@@ -195,4 +197,11 @@
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 36rem) {
+    .cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .panes { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .table-wrap table { min-width: 23rem; }
+    th { white-space: normal; }
+    .plane { max-width: 16rem; margin-inline: auto; }
+  }
 </style>

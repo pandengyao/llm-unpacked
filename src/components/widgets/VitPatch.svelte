@@ -151,4 +151,12 @@
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; min-height: 2.6em; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .state.bad { color: var(--c-bad-ink); }
+  @container (max-width: 26rem) {
+    .body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+    .pic { max-width: 15rem; margin-inline: auto; }
+    .slider { grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; }
+    .track-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .slider output { grid-column: 2; grid-row: 1; }
+    .ticks span:nth-child(even):not(:last-child) { display: none; }
+  }
 </style>

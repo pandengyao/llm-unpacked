@@ -181,4 +181,10 @@
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .state.bad { color: var(--c-bad-ink); }
+  @container (max-width: 34rem) {
+    .stage { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+    .mats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .grid { width: min(100%, 9.2rem); }
+    .chart { width: min(100%, 22rem); margin-inline: auto; }
+  }
 </style>

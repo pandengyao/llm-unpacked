@@ -15,7 +15,11 @@ export default defineConfig({
   integrations: [mdx(), svelte()],
   // 公式需要 remark-math 和 rehype-katex，它们跑在 unified 处理器上（Astro 7 默认的 Sätteri 不支持 remark 插件）。
   markdown: {
-    processor: unified({ remarkPlugins: [remarkMath], rehypePlugins: [rehypeKatex, rehypeSqrt] }),
+    processor: unified({
+      remarkPlugins: [remarkMath],
+      rehypePlugins: [rehypeKatex, rehypeSqrt],
+    }),
+    shikiConfig: { theme: 'github-dark' },
   },
   i18n: {
     locales: ['zh', 'en'],

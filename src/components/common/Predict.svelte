@@ -1,6 +1,7 @@
 <script lang="ts">
   // 先猜再看：读者必须先选一个答案，才能看到解释。
   // 主动预测再对照，比直接读答案更容易记住，也能暴露读者原来的错误直觉。
+  import { tick } from 'svelte';
   import { t } from '../../i18n';
   import { reveal, appear } from '../../lib/motion';
   const s = t('zh');
@@ -12,6 +13,12 @@
   // 稳定的 id：服务端和浏览器渲染出同一个值（不能用随机数）
   const id = 'p' + Array.from(prompt).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
   let box: HTMLElement | undefined = $state();
+  let explanation: HTMLDivElement | undefined = $state();
+  async function choose(index: number) {
+    picked = index;
+    await tick();
+    explanation?.focus({ preventScroll: true });
+  }
   // 再猜一次：解释收起，焦点回到刚才选的那一项
   function again() { const was = picked; picked = null; queueMicrotask(() => box?.querySelectorAll<HTMLButtonElement>('.options button')[was ?? 0]?.focus()); }
 </script>
@@ -29,7 +36,7 @@
         class:wrong={revealed && picked === i && i !== answer}
         class:dim={revealed && i !== answer && picked !== i}
         disabled={revealed}
-        onclick={() => (picked = i)}>
+        onclick={() => choose(i)}>
         <span class="key" aria-hidden="true">
           {#if revealed && i === answer}<svg class="mk" in:appear={{ d: 1 }} viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>
           {:else if revealed && picked === i}<svg class="mk" in:appear={{ d: 1 }} viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
@@ -42,7 +49,7 @@
     {/each}
   </div>
   {#if revealed}
-    <div class="explain" aria-live="polite" transition:reveal={{ d: 2 }}>
+    <div class="explain" tabindex="-1" bind:this={explanation} transition:reveal={{ d: 2 }}>
       <p><strong class:ok={picked === answer}>{picked === answer ? '猜对了。' : '和直觉不一样。'}</strong>{explain}</p>
       <button type="button" class="again" onclick={again}>{s.reset}</button>
     </div>
@@ -50,13 +57,13 @@
 </section>
 
 <style>
-  .predict { margin: 2rem 0; padding: 1.25rem 1.5rem; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); font-family: var(--font-ui); }
-  .mark { margin: 0 0 0.4rem; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; color: var(--ink); }
+  .predict { margin: 2rem 0; padding: clamp(0.95rem, 3.3vw, 1.55rem); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); container-type: inline-size; font-family: var(--font-ui); }
+  .mark { margin: 0 0 0.4rem; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; color: var(--brand); }
   .prompt { margin: 0 0 0.9rem; font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.7; color: var(--ink); font-weight: 600; }
   .options { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.5rem; }
   .options button {
-    display: flex; align-items: center; gap: 0.9rem;
-    width: 100%; min-height: 46px; padding: 0.55rem 0.9rem;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(1.6rem, auto) 1rem; align-items: center; gap: 0.2rem 0.65rem;
+    width: 100%; min-height: 3.9rem; padding: 0.55rem 0.65rem;
     text-align: left; font: inherit; font-size: 0.98rem; color: var(--ink);
     background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm);
     cursor: pointer; transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
@@ -66,8 +73,8 @@
   .options button:active:not(:disabled) { transform: scale(0.98); }
   .key { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 650; color: var(--soft); background: var(--surface); border: 1px solid var(--line); transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
   .mk { width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .opt { flex: 1; }
-  .tag { flex: none; font-size: 0.72rem; color: var(--soft); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+  .opt { overflow-wrap: anywhere; }
+  .tag { grid-column: 2; white-space: nowrap; font-size: 0.72rem; color: var(--soft); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
   .tag.on { opacity: 1; }
   .tag.ok { color: var(--ok); font-weight: 600; }
   .options button.right { border-color: var(--ok); }
@@ -82,4 +89,9 @@
   .explain strong.ok { color: var(--ok); }
   .again { margin-top: 0.5rem; font: inherit; font-size: 0.82rem; color: var(--soft); background: none; border: none; padding: 0.4rem 0; cursor: pointer; }
   .again:hover { color: var(--ink); }
+  @container (max-width: 35rem) {
+    .options { grid-template-columns: minmax(0, 1fr); }
+    .options button { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; min-height: 3rem; }
+    .tag { grid-column: 3; }
+  }
 </style>

@@ -167,4 +167,11 @@
   .spark .ax { font-size: 10px; fill: var(--fig-text); }
   .spark .end { text-anchor: end; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 34rem) {
+    .chart { padding-inline: 0.15rem; }
+    .plot, .names { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.28rem; }
+    .names span { text-align: center; white-space: normal; font-size: 0.69rem; }
+    .names small { font-size: 0.62rem; }
+    .pct { font-size: 0.65rem; }
+  }
 </style>

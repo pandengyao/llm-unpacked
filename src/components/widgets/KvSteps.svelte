@@ -290,4 +290,7 @@
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .bad-t { color: var(--c-bad-ink); }
   .good-t { color: var(--ink); font-weight: 600; }
+  @container (max-width: 34rem) {
+    .steps { flex-wrap: wrap; justify-content: center; border-left: 0; padding-left: 0; }
+  }
 </style>

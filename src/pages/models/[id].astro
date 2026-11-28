@@ -65,11 +65,13 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
   <main class="page">
     <header class="page-head">
       <p class="eyebrow"><a href={`${base}models/`}>热门模型</a><span class="sep">/</span><a href={`${base}models/#${m.arch}`}>{fam}</a></p>
-      <h1>{m.name}<span class="maker">{familyName[m.family]} · <span title="Hugging Face 仓库的创建时间，不一定是正式发布日期">{m.released}</span></span></h1>
+      <h1>{m.name}</h1>
+      <p class="maker">{familyName[m.family]} · <span title="Hugging Face 仓库的创建时间，不一定是正式发布日期">{m.released}</span></p>
       <p class="lead">{m.highlight}</p>
     </header>
 
-    <section class="spec">
+    <section class="spec" aria-labelledby="spec-title">
+      <h2 id="spec-title">模型规格</h2>
       {kv128 && mha128 && (
         <p class="kvline">
           <span class="kv-k">128K 上下文的 KV cache</span>
@@ -83,9 +85,16 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
         <p class="kv-basis">按 config 估算：一条序列，K、V 按 BF16，不算权重和激活{kvm.parts.some((p) => p.state === 'recurrent') && '；含线性注意力或状态空间层的固定大小状态'}。{overLen && `128K 超出这个模型 config 的上限（${kvm.maxLen.toLocaleString('en-US')}），只是按同样的存法外推。`}{kvm.caveat && <span class="kv-cav">口径：{kvm.caveat}</span>}</p>
       )}
       <dl class="facts num">
-        {facts.map((f: any) => f.href
-          ? <a class="fact linked" href={`#part-${f.href}`} title={`看下面 ${partById[f.href]?.name ?? f.href} 这张卡`}><dt>{f.k}</dt><dd>{f.v}</dd>{f.note && <span class="fnote">{f.note}</span>}<span class="go">看 {partById[f.href]?.name ?? f.href} 这张卡</span></a>
-          : <div class="fact"><dt>{f.k}</dt><dd>{f.v}</dd>{f.note && <span class="fnote">{f.note}</span>}</div>)}
+        {facts.map((f) => (
+          <div class:list={['fact', { linked: !!f.href }]}>
+            <dt>{f.k}</dt>
+            <dd>
+              <span class="value">{f.v}</span>
+              {f.note && <span class="fnote">{f.note}</span>}
+              {f.href && <a class="go" href={`#part-${f.href}`}>看 {partById[f.href]?.name ?? f.href} 这张卡</a>}
+            </dd>
+          </div>
+        ))}
       </dl>
       <div class="strip-wrap">
         <p class="label">每一层的注意力</p>
@@ -125,27 +134,30 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
 </Base>
 <style>
 
-  .spec { margin-top: 2rem; padding: 1.5rem 1.75rem; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
+  .spec { margin-top: var(--space-8); padding: clamp(1rem, 2.8vw, 1.65rem); border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--surface); container-type: inline-size; }
+  .spec h2 { margin: 0 0 var(--space-4); font-size: 1.18rem; }
   .kvline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.1rem; margin: 0; font-size: 0.88rem; color: var(--soft); }
-  .kvline strong { font-size: 1.15rem; font-weight: 700; color: var(--ink); }
+  .kvline strong { font-size: 1.23rem; font-weight: 700; color: var(--ink); }
   .kvline a { margin-left: auto; color: var(--brand); font-weight: 550; }
   /* 参数：一行扁平的键值对，列之间一条细线，不再是卡片里套卡片 */
   .facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin: 0 0 1.5rem; }
-  .fact { display: block; padding: 0.35rem 1.1rem 0.45rem; border-left: 1px solid var(--line); border-radius: 0; color: inherit; text-decoration: none; }
+  .fact { position: relative; min-width: 0; padding: 0.45rem clamp(0.35rem, 1.5vw, 1rem); border-left: 1px solid var(--line); }
   .fact:first-child { border-left: none; padding-left: 0; }
-  .facts dt { font-size: 0.76rem; color: var(--soft); }
-  .facts dd { margin: 0.2rem 0 0; font-size: 1.6rem; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .facts dt { font-size: 0.82rem; color: var(--soft); }
+  .facts dd { margin: 0.2rem 0 0; }
+  .value { display: block; font-family: var(--font-display); font-size: clamp(1.25rem, 2.4cqi, 1.7rem); font-weight: 680; line-height: 1.2; color: var(--ink); letter-spacing: -0.02em; }
   .eyebrow a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .eyebrow .sep { color: var(--faint); margin: 0 0.1rem; }
-  .maker { margin-left: 0.85rem; font-size: 0.9rem; font-weight: 500; color: var(--soft); letter-spacing: 0; vertical-align: middle; }
-  .fnote { display: block; margin-top: 0.15rem; font-size: 0.72rem; color: var(--soft); text-wrap: balance; }
-  .facts .go { display: block; margin-top: 0.2rem; font-size: 0.72rem; color: var(--brand); }
+  .maker { margin: -0.25rem 0 0.75rem; font-size: 0.9rem; color: var(--soft); }
+  .fnote { display: block; margin-top: 0.22rem; font-size: 0.78rem; color: var(--soft); text-wrap: pretty; }
+  .facts .go { display: inline-block; margin-top: 0.3rem; font-size: 0.78rem; color: var(--brand); }
+  .facts .go::after { content: ''; position: absolute; inset: 0; }
   .fact.linked { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); border-radius: 0 8px 8px 0; }
-  .fact.linked:hover, .fact.linked:focus-visible { background: var(--wash); outline: none; }
+  .fact.linked:hover, .fact.linked:focus-within { background: var(--wash); }
   .fact.linked:hover .go { text-decoration: underline; text-underline-offset: 0.2em; }
   .label { font-size: 0.8rem; color: var(--soft); margin: 0 0 0.5rem; }
   .strip { display: flex; align-items: flex-end; gap: 2px; height: 26px; }
-  .strip span { flex: 1; min-width: 2px; height: 100%; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fig-ink) 14%, transparent); }
+  .strip span { flex: 1; min-width: 0; height: 100%; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fig-ink) 14%, transparent); }
   .strip span[data-k='swa'] { height: 45%; }
   .ticks { position: relative; height: 1.1rem; margin-top: 0.2rem; font-size: 0.7rem; color: var(--faint); }
   .ticks span { position: absolute; transform: translateX(-50%); }
@@ -169,7 +181,15 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
   .source a { color: var(--brand); }
 
   .slot { margin-top: 2.75rem; }
-  .slot h2 { font-size: 1.15rem; margin: 0; }
+  .slot h2 { font-size: clamp(1.26rem, 2vw, 1.65rem); margin: 0; }
   .slot-note { margin: 0.35rem 0 1.75rem; font-size: 0.88rem; color: var(--soft); }
   .kind { color: var(--soft); }
+  @container (max-width: 36rem) {
+    .facts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+    .fact, .fact:first-child { border-left: none; border-top: 1px solid var(--line); padding: var(--space-2); }
+    .kvline a { margin-left: 0; }
+    .strip { gap: 1px; }
+    .strip-foot { flex-direction: column; gap: 0.3rem; }
+    .dir { white-space: normal; }
+  }
 </style>

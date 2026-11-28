@@ -138,4 +138,13 @@
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 34rem) {
+    .slider { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+    .track-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .slider output { grid-column: 2; grid-row: 1; }
+    .ticks span:nth-child(even) { display: none; }
+    .head, .row, .foot { grid-template-columns: minmax(4.9rem, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.45rem; }
+    .cell { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+    .val { text-align: left; white-space: normal; }
+  }
 </style>

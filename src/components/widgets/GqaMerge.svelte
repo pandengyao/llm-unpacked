@@ -176,4 +176,13 @@
   .v.bad { color: var(--c-bad-ink); }
   .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  @container (max-width: 26rem) {
+    .tabs { flex-wrap: wrap; }
+    .axis-row, .row, .foot-row, .ov { grid-template-columns: 6.2rem minmax(0, 1fr) 4.5rem; gap: 0.35rem; }
+    .axis-row .axis span:not(:first-child, :last-child) { display: none; }
+    .axis-row .axis span:first-child { transform: none; }
+    .axis-row .axis span:last-child { transform: translateX(-100%); }
+    .cover { inset-inline-start: 6.75rem; }
+    .guess-l { white-space: normal; width: max-content; max-width: 8rem; }
+  }
 </style>

@@ -38,8 +38,7 @@ const famSpans = extend(groups.map((g) => Math.min(cols, g.items.length)), cols)
 const famRow: number[] = [];
 {
   let col = 0, row = 0;
-  groups.forEach((g, i) => {
-    const sp = famSpans[i];
+  famSpans.forEach((sp) => {
     if (col + sp > cols) { col = 0; row++; }
     famRow.push(row);
     col += sp;
@@ -75,18 +74,31 @@ const segments = (g: CatalogGroup) => segmentsOf(g.id, g.items, g.sub);
   ))}
 </div>
 <style>
-  .catalog { display: flex; flex-direction: column; gap: 2.5rem; }
+  .catalog { display: flex; flex-direction: column; gap: var(--space-12); container-type: inline-size; }
   /* 视觉上的一行：同一行的家族共用三条行轨道（标题 / 说明 / 卡片），用 subgrid 对齐。
      说明有的一行有的两行时，下面的卡片仍然从同一高度开始，同一行的卡片也一样高 */
-  .crow { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: 0.85rem; }
+  .crow { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: 0.9rem; }
   .fam { grid-column: span var(--span); grid-row: 1 / span 3; display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; min-width: 0; }
-  .fam-head { grid-column: 1 / -1; grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; padding-top: 0.85rem; border-top: 1px solid var(--rule); }
-  .fam-title { display: flex; align-items: center; gap: 0.45rem; margin: 0; font-size: 1rem; font-weight: 650; color: var(--ink); }
-  .fam-title :global(.icon) { color: var(--soft); }
+  .fam-head { grid-column: 1 / -1; grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; padding-top: var(--space-3); border-top: 1px solid var(--rule); }
+  .fam-title { display: flex; align-items: center; gap: 0.45rem; margin: 0; font-size: 1.1rem; font-weight: 680; color: var(--ink); }
+  .fam-title :global(.icon) { color: var(--brand); }
   .fam-q { margin: 0.3rem 0 0.85rem; font-size: 0.82rem; line-height: 1.6; color: var(--soft); max-width: 36rem; text-wrap: balance; }
   /* 卡片区：一个家族的所有段放在第三条行轨道里；段多、卡片多的家族（注意力）自己占一整行 */
   .body { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: subgrid; grid-auto-rows: 1fr; row-gap: 0.85rem; align-content: stretch; }
   .seg { grid-column: span var(--span); display: grid; grid-template-columns: subgrid; grid-template-rows: 1fr; row-gap: 0.85rem; align-content: stretch; min-width: 0; }
   .seg.labelled { grid-template-rows: auto 1fr; }
-  .seg-label { grid-column: 1 / -1; margin: 0.35rem 0 -0.2rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.76rem; font-weight: 600; color: var(--soft); }
+  .seg-label { grid-column: 1 / -1; margin: 0.35rem 0 -0.2rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.82rem; font-weight: 600; color: var(--soft); }
+  @container (max-width: 64rem) {
+    .catalog[data-cols="6"] .crow { display: flex; flex-direction: column; gap: var(--space-8); }
+    .catalog[data-cols="6"] .fam, .catalog[data-cols="6"] .body { display: block; }
+    .catalog[data-cols="6"] .seg { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); column-gap: 0.85rem; }
+    .catalog[data-cols="6"] .seg + .seg { margin-top: var(--space-3); }
+  }
+  @container (max-width: 44rem) {
+    .catalog[data-cols="6"] .seg { grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); }
+    .crow { display: flex; flex-direction: column; gap: var(--space-8); }
+    .fam, .body { display: block; }
+    .seg { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); column-gap: 0.85rem; }
+    .seg + .seg { margin-top: var(--space-3); }
+  }
 </style>

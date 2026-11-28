@@ -24,6 +24,7 @@
   let current = $derived(pool.find((m) => m.id === value));
   // 常驻一行：代表模型，再加上当前选中、但不是代表的那个
   let row = $derived(current && !current.featured ? [...featured, current] : featured);
+  let compactCount = $derived(current && !featured.slice(0, 2).includes(current) ? 1 : 2);
 
   let open = $state(false);
   let q = $state('');
@@ -40,33 +41,57 @@
   let groups = $derived(archGroups.map((g) => ({ ...g, items: hits.filter((m) => m.arch === g.id).sort((a, b) => b.released.localeCompare(a.released)) })).filter((g) => g.items.length));
   let flat = $derived(groups.flatMap((g) => g.items));
 
-  // 面板放在按钮下面；右边放不下就往左挪，贴着视口留 16px；下面放不下就翻到按钮上面
-  let place = $state({ x: 0, up: false });
+  const uid = $props.id();
+  const listId = `${uid}-models`;
+  const optionId = (id: string) => `${uid}-${id}`;
+
+  // 浮层放在浏览器顶层，嵌在窄屏实验画布里也不会被裁切。
+  let place = $state({ left: 0, edge: 0, height: 384, up: false });
   function measure() {
     if (!btn) return;
     const b = btn.getBoundingClientRect();
-    const w = Math.min(34 * 16, innerWidth * 0.8);
-    const x = Math.min(0, innerWidth - 16 - (b.left + w));
-    // 面板高约 22rem。下面放不下时，先把页面往上滚一点（面板和按钮仍在一起）；滚不动才翻到上面
-    const need = b.bottom + 6 + Math.min(384, innerHeight * 0.7) + 16 - innerHeight;
-    const room = document.documentElement.scrollHeight - innerHeight - scrollY;
-    if (need > 0 && room >= need) scrollBy({ top: need, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    const up = need > 0 && room < need && b.top - 6 - 384 > 0;
-    place = { x, up };
+    const width = Math.min(34 * parseFloat(getComputedStyle(document.documentElement).fontSize), innerWidth * 0.88);
+    const left = Math.max(12, Math.min(b.left, innerWidth - 12 - width));
+    const bottom = innerHeight - b.bottom - 20;
+    const top = b.top - 20;
+    const targetHeight = Math.min(384, innerHeight * 0.72);
+    const up = bottom < targetHeight && top > bottom;
+    place = { left, edge: up ? innerHeight - b.top + 6 : b.bottom + 6, height: Math.max(110, Math.min(targetHeight, up ? top : bottom)), up };
+  }
+  function followTrigger() {
+    if (!open || !btn) return;
+    const { top, bottom } = btn.getBoundingClientRect();
+    if (bottom <= 0 || top >= innerHeight) hide(false);
+    else measure();
   }
   function show() {
     measure();
-    open = true; q = '';
-    active = Math.max(0, pool.findIndex((m) => m.id === value));
-    queueMicrotask(() => input?.focus());
+    open = true;
+    q = '';
+    queueMicrotask(() => {
+      panel?.showPopover?.();
+      input?.focus({ preventScroll: true });
+    });
   }
   function hide(back = true) { open = false; if (back) queueMicrotask(() => btn?.focus()); }
   function choose(id: string) { onpick(id); hide(); }
+  function radioKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    const radios = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter((button) => button.getClientRects().length);
+    const index = radios.indexOf(e.target as HTMLButtonElement);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = radios[(index + step + radios.length) % radios.length];
+    next.click();
+    next.focus();
+  }
   $effect(() => { q; active = q ? 0 : Math.max(0, flat.findIndex((m) => m.id === value)); });
 
   // 面板里的键盘：上下在整个列表里走，左右在同一行里走；Enter 选中；Esc 关上
   function onKey(e: KeyboardEvent) {
     if (e.isComposing || e.keyCode === 229) return;
+    if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { hide(false); return; }
     if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
     if (e.key === 'Enter' && flat[active]) { e.preventDefault(); choose(flat[active].id); return; }
     const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
@@ -84,32 +109,33 @@
 </script>
 
 <svelte:document onpointerdown={outside} />
+<svelte:window onresize={followTrigger} onscroll={followTrigger} />
 
 <div class="picker">
   <span class="p-title">{label}</span>
-  <div class="row" role="radiogroup" aria-label="选择模型">
-    {#if general}<button type="button" class="m-btn" role="radio" aria-checked={value === ''} onclick={() => onpick('')}>通用结构</button><span class="sep" aria-hidden="true"></span>{/if}
-    {#each row as m (m.id)}
-      <button type="button" class="m-btn" role="radio" aria-checked={value === m.id} title={m.name} onclick={() => onpick(m.id)} in:fade={t(2)}>{nameOf(m)}</button>
+  <div class="row" role="radiogroup" aria-label="选择模型" onkeydown={radioKey}>
+    {#if general}<button type="button" class="m-btn" role="radio" aria-checked={value === ''} tabindex={value === '' ? 0 : -1} onclick={() => onpick('')}>通用结构</button><span class="sep" aria-hidden="true"></span>{/if}
+    {#each row as m, i (m.id)}
+      <button type="button" class="m-btn" class:compact-hidden={i >= compactCount && value !== m.id} role="radio" aria-checked={value === m.id} tabindex={value === m.id || (!general && !current && m === row[0]) ? 0 : -1} title={m.name} onclick={() => onpick(m.id)} in:fade={t(2)}>{nameOf(m)}</button>
     {/each}
     <span class="more-wrap">
       <button type="button" class="m-btn more" bind:this={btn} aria-haspopup="dialog" aria-expanded={open} onclick={() => (open ? hide() : show())}>
         全部模型<span class="n">{pool.length}</span><span class="chev" class:up={open} aria-hidden="true"></span>
       </button>
       {#if open}
-        <div class="panel" class:up={place.up} style="left: {place.x}px" bind:this={panel} role="dialog" aria-label="全部模型" tabindex="-1" onkeydown={onKey} in:appear={{ d: 2, y: place.up ? 4 : -4 }} out:fade={t(1)}>
+        <div class="panel" popover="manual" style="left: {place.left}px; {place.up ? 'bottom' : 'top'}: {place.edge}px; max-height: {place.height}px" bind:this={panel} role="dialog" aria-label="全部模型" tabindex="-1" onkeydown={onKey} in:appear={{ d: 2, y: place.up ? 4 : -4 }} out:fade={t(1)}>
           <div class="search">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <input bind:this={input} bind:value={q} placeholder="搜索模型或厂商" aria-label="搜索模型"
-              role="combobox" aria-expanded="true" aria-controls="mp-list" aria-autocomplete="list" aria-activedescendant={flat[active] ? `mp-${flat[active].id}` : undefined} />
+              role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list" aria-activedescendant={flat[active] ? optionId(flat[active].id) : undefined} />
           </div>
-          <div class="list" id="mp-list" role="listbox" aria-label="模型">
+          <div class="list" id={listId} role="listbox" aria-label="模型">
             {#each groups as g (g.id)}
               <div class="g">
                 <p class="g-t">{g.title}</p>
                 <div class="g-items">
                   {#each g.items as m (m.id)}
-                    <button type="button" id="mp-{m.id}" role="option" tabindex="-1" data-i={idx(m)} class="opt" class:on={value === m.id} class:act={idx(m) === active}
+                    <button type="button" id={optionId(m.id)} role="option" tabindex="-1" data-i={idx(m)} class="opt" class:on={value === m.id} class:act={idx(m) === active}
                       aria-selected={value === m.id} onmouseenter={() => (active = idx(m))} onclick={() => choose(m.id)}>
                       {nameOf(m)}
                     </button>
@@ -129,35 +155,42 @@
 <style>
   /* 按钮和结构图里的方框同一种样子：小圆角、细线、12.5px */
   .picker { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
-  .p-title { font-size: 12.5px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+  .p-title { font-size: 0.8rem; font-weight: 650; color: var(--ink); white-space: nowrap; }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
   .sep { width: 1px; height: 18px; margin: 0 0.3rem; background: var(--line); }
-  .m-btn { font: inherit; font-size: 12.5px; height: 28px; padding: 0 0.65rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer;
+  .m-btn { font: inherit; font-size: 0.81rem; min-height: 32px; padding: 0 0.65rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer;
     transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out); }
   .m-btn:hover { border-color: var(--soft); color: var(--ink); }
   .m-btn:active { transform: scale(0.97); }
-  .m-btn[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-  :global([data-theme='dark']) .m-btn[aria-checked='true'] { background: #c9c9cf; border-color: #c9c9cf; color: #111214; }
+  .m-btn[aria-checked='true'] { background: var(--brand-wash); border-color: var(--brand); color: var(--brand); }
   .more { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--ink); }
   .more[aria-expanded='true'] { border-color: var(--soft); background: var(--wash); }
-  .n { font-size: 11px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .n { font-size: 0.72rem; color: var(--soft); font-variant-numeric: tabular-nums; }
   .chev { width: 5px; height: 5px; margin-left: 0.1rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); opacity: 0.7; transition: transform var(--dur-2) var(--ease-move); }
   .chev.up { transform: translateY(1px) rotate(-135deg); }
 
   .more-wrap { position: relative; }
-  .panel.up { top: auto; bottom: calc(100% + 6px); }
-  .panel { position: absolute; z-index: 30; top: calc(100% + 6px); width: min(34rem, 80vw); max-height: min(24rem, 70vh); display: flex; flex-direction: column;
-    border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16); overflow: hidden; outline: none; }
+  .panel { position: fixed; z-index: 30; inset: auto; margin: 0; padding: 0; width: min(34rem, 88vw); color: var(--text); display: flex; flex-direction: column;
+    border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; outline: none; }
   .search { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.8rem; height: 2.6rem; border-bottom: 1px solid var(--line); color: var(--soft); flex: none; }
-  .search input { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 0.88rem; color: var(--ink); }
+  .search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 0.88rem; color: var(--ink); }
   .list { overflow-y: auto; padding: 0.4rem 0.6rem 0.7rem; }
   .g + .g { margin-top: 0.35rem; }
   .g-t { margin: 0.45rem 0.2rem 0.3rem; font-size: 0.72rem; font-weight: 600; color: var(--soft); }
   .g-items { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-  .opt { font: inherit; font-size: 12.5px; height: 28px; padding: 0 0.65rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; white-space: nowrap;
+  .opt { font: inherit; font-size: 0.82rem; min-height: 32px; padding: 0 0.65rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; white-space: nowrap;
     transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
   .opt.act { background: var(--wash); color: var(--ink); }
   /* 当前选中：墨色边线，不加粗（加粗会让同一行的按钮移位） */
   .opt.on { border-color: var(--ink); color: var(--ink); }
   .empty { margin: 0.6rem 0.2rem; font-size: 0.85rem; color: var(--soft); }
+  @media (max-width: 39rem) {
+    .m-btn.compact-hidden { display: none; }
+    .picker { align-items: start; }
+    .p-title { width: 100%; }
+    .row { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sep { display: none; }
+    .m-btn { width: 100%; min-height: 34px; white-space: normal; }
+    .more { justify-content: center; }
+  }
 </style>
