@@ -5,7 +5,7 @@
   //
   // 状态变化都要交代清楚：
   // - 悬停或聚焦一块：其他部分变淡，下方说明栏换成这一块的名字和它回答的问题。
-  // - 选一个模型：图上的标签换成这个模型的组件，变了的标签短暂加粗；说明栏写明“现在显示的是某某模型”；
+  // - 选一个模型：图上的标签换成这个模型的组件，变了的标签短暂换底色；说明栏写明“现在显示的是某某模型”；
   //   下方展开这个模型每一层的注意力类型。
   import { onMount, untrack } from 'svelte';
   import type { Part } from '../../data/parts';
@@ -27,11 +27,35 @@
   // 开发时的自检：每次换模型后检查文字有没有互相压住，或者超出它所在的框。只在 npm run dev 里跑
   let svgEl: SVGSVGElement | undefined = $state();
   let canvas: HTMLDivElement | undefined = $state();
-  function showStage(x: number) {
-    if (!canvas || !svgEl) return;
-    const left = x / 1264 * svgEl.getBoundingClientRect().width;
+  const diagramWidth = 1264;
+  const stages = [
+    { label: '输入', x: 0, target: 'stage-input' },
+    { label: 'Transformer 层', x: 325, target: 'stage-transformer' },
+    { label: '输出', x: 940, target: 'stage-output' },
+  ];
+  let activeStage = $state(0);
+  function stageOffsets() {
+    if (!canvas || !svgEl) return [];
+    const max = canvas.scrollWidth - canvas.clientWidth;
+    const scale = svgEl.clientWidth / diagramWidth;
+    const end = Math.min(max, stages[2].x * scale);
+    return [0, Math.min(end * 0.75, stages[1].x * scale), end];
+  }
+  function showStage(index: number, event: MouseEvent) {
+    const left = stageOffsets()[index];
+    if (left === undefined) return;
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-    canvas.scrollTo({ left, behavior });
+    if (event.detail === 0) {
+      canvas?.querySelector<SVGAElement>(`#${stages[index].target}`)?.focus({ preventScroll: true });
+      canvas?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
+    }
+    canvas?.scrollTo({ left, behavior });
+  }
+  function trackStage() {
+    if (!canvas) return;
+    const left = canvas.scrollLeft;
+    const offsets = stageOffsets();
+    activeStage = offsets.reduce((best, pos, i) => Math.abs(pos - left) < Math.abs(offsets[best] - left) ? i : best, 0);
   }
   $effect(() => {
     void modelId;
@@ -205,16 +229,16 @@
   </figcaption>
 
   <div class="models">
-    <ModelPicker value={modelId} onpick={pick} label="模型结构" general />
+    <ModelPicker value={modelId} onpick={pick} label="选择模型" general />
   </div>
 
   <nav class="pan-nav" aria-label="跳到图中的阶段">
-    <button type="button" onclick={() => showStage(0)}>输入</button>
-    <button type="button" onclick={() => showStage(325)}>Transformer 层</button>
-    <button type="button" onclick={() => showStage(940)}>输出</button>
+    {#each stages as stage, i}
+      <button type="button" class="chip-btn" aria-controls="transformer-canvas" aria-pressed={activeStage === i} onclick={(event) => showStage(i, event)}>{stage.label}</button>
+    {/each}
   </nav>
-  <div class="canvas" bind:this={canvas} tabindex="0" onmouseleave={() => (hover = null)} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hover = null; }} role="group" aria-label="大语言模型的结构图">
-    <svg viewBox="0 0 1264 304" class="fig" class:has-model={!!model} bind:this={svgEl}>
+  <div class="canvas" id="transformer-canvas" bind:this={canvas} tabindex="0" onscroll={trackStage} onmouseleave={() => (hover = null)} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hover = null; }} role="group" aria-label="大语言模型的结构图">
+    <svg viewBox="0 0 {diagramWidth} 304" class="fig" class:has-model={!!model} bind:this={svgEl}>
       <defs>
         <marker id="md-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--fig-soft)" />
@@ -231,7 +255,7 @@
       </g>
 
       <!-- 1. 分词：一句话切成 5 个 token，竖排，和右边每一行向量对齐 -->
-      <a href={href('tokenizer')} onmouseenter={on('tokenizer')} onfocus={on('tokenizer')} class="hit" class:dim={isDim(['tokenizer'])} aria-label="分词">
+      <a id="stage-input" href={href('tokenizer')} onmouseenter={on('tokenizer')} onfocus={on('tokenizer')} class="hit" class:dim={isDim(['tokenizer'])} aria-label="分词">
         <rect x="18" y="52" width="112" height="210" rx="10" class="hit-bg" />
         <text x="74" y="76" class="cap">分词</text>
         <text x="74" y="262" class="note">Qwen3 的切法</text>
@@ -275,7 +299,7 @@
       </a>
 
         <!-- 注意力分支：从主干分出 → Norm → 注意力 → 加回主干 -->
-        <a href={href('rmsnorm')} onmouseenter={on('rmsnorm')} onfocus={on('rmsnorm')} class="hit" class:dim={isDim(['rmsnorm'])} aria-label="归一化">
+        <a id="stage-transformer" href={href('rmsnorm')} onmouseenter={on('rmsnorm')} onfocus={on('rmsnorm')} class="hit" class:dim={isDim(['rmsnorm'])} aria-label="归一化">
           <path d="M 410 {Y - 12} V 98 H 424" class="branch" />
           <rect x="424" y="84" width="46" height="28" rx="6" class="norm" />
           <text x="447" y="102.5" class="norm-t">Norm</text>
@@ -345,7 +369,7 @@
       <!-- 4. 最后一层之后：只取最后一个词的向量，过 Norm 和输出层，变成整张词表上的概率 -->
       <g class:dim={isDim(['sampling', 'rmsnorm', 'lm-head'])}>
         <path d="M 948 {lane(tokens.length - 1)} C 958 {lane(tokens.length - 1)}, 958 {Y}, 966 {Y}" class="lane last" />
-        <a href={href('rmsnorm')} onmouseenter={on('rmsnorm')} onfocus={on('rmsnorm')} class="hit" aria-label="输出前归一化">
+        <a href={href('rmsnorm')} onmouseenter={on('rmsnorm')} onfocus={on('rmsnorm')} id="stage-output" class="hit" aria-label="输出前归一化">
           <rect x="968" y={Y - 14} width="46" height="28" rx="6" class="norm" />
           <text x="991" y={Y + 4.5} class="norm-t">Norm</text>
         </a>
@@ -445,7 +469,7 @@
     padding: 0.35rem 0.75rem 0;
     border-bottom: 1px solid var(--line);
     background-color: var(--diagram-bg);
-    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-image: linear-gradient(color-mix(in srgb, var(--grid-line) 72%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 72%, transparent) 1px, transparent 1px);
     background-size: 1.25rem 1.25rem;
   }
   .canvas:focus-visible { outline-offset: -3px; }
@@ -455,7 +479,7 @@
   a { cursor: pointer; }
   .hit, .dim, g { transition: opacity var(--dur-2) var(--ease-out); }
   /* 悬停一块时，其余几块退到 0.5：看得出在说哪一块，又不至于整张图忽明忽暗 */
-  .dim { opacity: 0.52; }
+  .dim { opacity: 0.76; }
   .hit-bg { fill: transparent; transition: fill var(--dur-1) var(--ease-out), stroke var(--dur-1) var(--ease-out); }
   .hit:hover .hit-bg, .hit:focus-visible .hit-bg { fill: var(--brand-wash); stroke: var(--brand-line); }
   .hit:focus-visible { outline: none; }
@@ -569,8 +593,7 @@
     .canvas { overflow-x: auto; }
     .fig { min-width: 66rem; }
     .pan-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); }
-    .pan-nav button { min-height: 2rem; padding: 0 0.65rem; font: inherit; font-size: 0.8rem; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); background: var(--surface); cursor: pointer; }
-    .pan-nav button:hover, .pan-nav button:focus-visible { border-color: var(--brand); color: var(--brand); }
+    .pan-nav button { padding-inline: 0.65rem; }
   }
   @media (max-width: 39rem) {
     .hint { min-height: 6.3rem; }

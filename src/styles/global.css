@@ -75,6 +75,9 @@
   --sidebar: 14.75rem;
   --toc: 13rem;
   --measure: 44rem;
+  --control-min: 2rem;
+  --control-text: 0.84rem;
+  --figure-pad: clamp(0.85rem, 4cqi, 1.75rem);
   --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
   /* 圆角三档：按钮和输入框 / 卡片 / 交互图和大容器 */
   --r-sm: 6px;
@@ -182,24 +185,29 @@ code {
 /* 有左侧目录的页面都用同一个正文容器：左边缘和宽度一致，切换入口时标题不跳。 */
 /* 正文分宽窄两种版心，交互画布可以占满阅读栏。 */
 .page { width: 100%; max-width: 75rem; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 5rem; }
-.page.narrow { max-width: 57rem; margin-inline: auto; }
+.page.narrow { max-width: 57rem; }
+@media (max-width: 56rem) { .page.narrow { margin-inline: auto; } }
 /* 收起侧栏后版心居中 */
 html[data-side='closed'] .page { margin-inline: auto; }
 .page-head { margin-bottom: var(--space-8); }
 .page-head .eyebrow { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.6rem; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.025em; color: var(--brand); }
-.page-head h1 { font-family: var(--font-display); font-size: clamp(2.15rem, 3.65vw, 3.3rem); line-height: 1.12; margin: 0 0 0.8rem; letter-spacing: -0.042em; font-weight: 700; overflow-wrap: anywhere; }
-.page-head .lead { font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--text); margin: 0; max-width: 46rem;  text-wrap: pretty; }
+.page-head h1 { font-family: var(--font-display); font-size: clamp(2.05rem, 3.45vw, 3.1rem); line-height: 1.15; margin: 0 0 0.8rem; letter-spacing: -0.034em; font-weight: 700; overflow-wrap: anywhere; }
+.page-head .lead { font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--text); margin: 0; max-width: 46rem; text-wrap: pretty; }
+
+.group-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.group-links a { display: inline-flex; align-items: center; min-height: var(--control-min); padding: 0 0.55rem; border: 1px solid transparent; border-radius: var(--r-sm); font-size: var(--control-text); color: var(--brand); transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.group-links a:is(:hover, :focus-visible) { background: var(--brand-wash); border-color: var(--brand-line); }
 
 /* 正文 */
 .prose { max-width: var(--measure); font-size: 1.0625rem; line-height: 1.85; }
 .prose p, .prose li { text-wrap: pretty; }
 .prose :is(p, li, td) code { overflow-wrap: anywhere; }
 .prose > p, .prose li { color: var(--text); }
-.prose p { margin: 0 0 1.15em; }
+.prose p { margin: 0 0 1.08em; }
 .prose a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--brand-line); text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 .prose a:hover { text-decoration-color: var(--brand); }
 .prose h2 { font-size: clamp(1.4rem, 2vw, 1.75rem); line-height: 1.35; margin: 3.4rem 0 1rem; padding-top: var(--space-6); border-top: 1px solid var(--rule); }
-.prose h3 { font-size: 1.15rem; margin: 2.25rem 0 0.75rem; }
+.prose h3 { font-size: 1.17rem; line-height: 1.45; margin: 2.25rem 0 0.75rem; }
 .prose strong { color: var(--ink); font-weight: 650; }
 .table-scroll { max-width: 100%; overflow-x: auto; margin: var(--space-6) 0 var(--space-8); }
 .table-scroll:focus-visible { outline-offset: -2px; }
@@ -251,7 +259,7 @@ details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before,
   overflow: clip;
   container-type: inline-size;
 }
-.figure-body { padding: clamp(0.85rem, 4cqi, 1.75rem); }
+.figure-body { padding: var(--figure-pad); }
 .figure :where(button, select, input:not([type='range'])) { touch-action: manipulation; }
 .figure :where(input[type='range']) { max-width: 100%; }
 .figure :where(.num, output) { font-variant-numeric: tabular-nums; }
@@ -263,7 +271,7 @@ details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before,
 }
 .figure .caption {
   margin: 0;
-  padding: 0.85rem clamp(0.85rem, 4cqi, 1.75rem);
+  padding: 0.85rem var(--figure-pad);
   border-top: 1px solid var(--line);
   background: var(--bg);
   font-size: 0.82rem;
@@ -271,12 +279,12 @@ details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before,
   line-height: 1.65;
 }
 
-/* 胶囊按钮 */
+/* 共用参数按钮，包括模型、实验选项和图解阶段。 */
 .chip-btn {
   font: inherit;
   -webkit-tap-highlight-color: transparent;
-  font-size: 0.84rem;
-  min-height: 32px;
+  font-size: var(--control-text);
+  min-height: var(--control-min);
   padding: 0 0.85rem;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
@@ -360,7 +368,7 @@ html.theme-swap::view-transition-new(site-header), html.theme-swap::view-transit
 .code-bar { display: flex; align-items: center; gap: var(--space-2); padding: 0.5rem 0.65rem 0.5rem 1rem; border-bottom: 1px solid var(--code-line); font-size: 0.8rem; }
 .code-bar > span:first-child { font-family: var(--font-code); font-weight: 600; }
 .code-result { margin-inline-start: auto; color: var(--code-muted); }
-.code-bar button { color: inherit; background: transparent; border: 1px solid var(--code-line); border-radius: var(--r-sm); padding: 0.26rem 0.55rem; font: inherit; cursor: pointer; white-space: nowrap; }
+.code-bar button { color: inherit; background: transparent; border: 1px solid var(--code-line); border-radius: var(--r-sm); min-height: var(--control-min); padding: 0.26rem 0.55rem; font: inherit; cursor: pointer; white-space: nowrap; }
 .code-bar button:hover { border-color: var(--code-muted); }
 .code-frame :is(button, pre):focus-visible { outline-color: var(--code-muted); }
 .code-frame pre, .prose > pre { max-width: 100%; margin: 0; padding: var(--space-4); overflow-x: auto; background: var(--code-bg) !important; color: var(--code-text); font-family: var(--font-code); font-size: 0.88rem; line-height: 1.8; border-radius: 0 0 var(--r-md) var(--r-md); }

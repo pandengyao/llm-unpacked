@@ -19,7 +19,7 @@ export default defineConfig({
       remarkPlugins: [remarkMath],
       rehypePlugins: [rehypeKatex, rehypeSqrt],
     }),
-    shikiConfig: { theme: 'github-dark' },
+    shikiConfig: { theme: 'github-dark-default' },
   },
   i18n: {
     locales: ['zh', 'en'],

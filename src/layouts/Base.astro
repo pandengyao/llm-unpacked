@@ -266,7 +266,7 @@ const searchIndex = [
       document.addEventListener('click', (e) => {
         const sum = e.target instanceof Element && e.target.closest('summary');
         const d = sum?.parentElement;
-        if (!d || d.tagName !== 'DETAILS' || d.closest('.side') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (!d || d.tagName !== 'DETAILS' || d.hasAttribute('data-instant') || d.closest('.side') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         e.preventDefault();
         const want = d.dataset.want ? d.dataset.want !== 'open' : !d.open;
         d.dataset.want = want ? 'open' : 'closed';

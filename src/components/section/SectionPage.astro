@@ -69,9 +69,7 @@ const pipeline = [
   .f-label { font-weight: 650; color: var(--ink); font-size: 0.92rem; margin-top: 0.25rem; }
   .f-note { font-size: 0.82rem; color: var(--soft); }
   .f-arrow { position: absolute; right: -0.65rem; top: 36%; color: var(--soft); pointer-events: none; }
-  .group-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-8); border-block: 1px solid var(--line); padding: var(--space-3) 0; }
-  .group-links a { font-size: 0.88rem; color: var(--brand); }
-  .group-links a:hover { text-decoration: underline; text-underline-offset: 0.22em; }
+  .group-links { margin-bottom: var(--space-6); }
   @media (max-width: 46rem) {
     .flow ol { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .flow li + li { border-top: 1px solid var(--line); }
@@ -79,6 +77,6 @@ const pipeline = [
     .f-thumb { grid-row: 1 / 3; }
     .f-label { align-self: end; }
     .f-note { align-self: start; }
-    .f-arrow { display: none; }
+    .f-arrow { z-index: 1; top: auto; right: auto; bottom: -0.55rem; left: 2.15rem; background: var(--surface); transform: rotate(90deg); }
   }
 </style>

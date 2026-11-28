@@ -222,7 +222,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .e-text.soft { font-size: 0.98rem; color: var(--text); }
   .e-src { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--soft); }
   .e-view { margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px dashed var(--line); }
-  .takeaway { max-width: var(--measure); margin-top: 3.5rem; padding: 1.25rem 0 0; border-top: 1px solid var(--rule); }
+  .takeaway { max-width: var(--measure); margin-top: var(--space-12); padding: var(--space-4) 0 0; border-top: 1px solid var(--rule); }
   .takeaway .label { color: var(--brand); font-size: 0.86rem; }
   .t-text { margin: 0; font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--ink); }
 
@@ -246,7 +246,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 
   .toc { font-size: 0.82rem; }
-  .toc-title { padding-bottom: 0.42rem; font-weight: 600; color: var(--ink); margin: 0 0 0.6rem; }
+  .toc-title { padding-bottom: 0.25rem; font-weight: 600; color: var(--ink); margin: 0 0 0.6rem; }
   .toc ol { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
   .toc a { display: block; padding: 0.3rem 0 0.3rem 0.85rem; color: var(--soft); line-height: 1.45; transition: color var(--dur-1) var(--ease-out); }
   .toc a:hover, .toc a[aria-current] { color: var(--brand); }

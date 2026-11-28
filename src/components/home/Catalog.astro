@@ -15,7 +15,7 @@ export interface CatalogGroup {
   generic?: boolean; // 模型页里：没有写这个模型自己说明的卡片标“通用问题”
   sub?: Family['sub'];
 }
-interface Props { groups: CatalogGroup[]; ready: string[]; cols?: number; headingLevel?: 'h2' | 'h3'; markGeneric?: boolean; long?: boolean }
+interface Props { groups: CatalogGroup[]; ready: string[]; cols?: number; headingLevel?: 'h2' | 'h3' | 'h4'; markGeneric?: boolean; long?: boolean }
 const { groups, ready, cols = 6, headingLevel = 'h3', markGeneric = false, long = false } = Astro.props;
 const H = headingLevel;
 

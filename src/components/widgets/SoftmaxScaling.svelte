@@ -100,37 +100,52 @@
 </script>
 
 <figure class="figure sm" class:dragging>
-  <div class="figure-body">
   <div class="controls">
     <div class="slider">
-      <label class="lab" for="sd-d">维度 <i>d</i></label>
+      <label class="lab" for="sd-d">每头维度 <i>d</i></label>
       <div class="track-wrap">
         <input id="sd-d" type="range" min="0" max={stops.length - 1} step="1" bind:value={step} aria-valuetext="{d} 维"
           onpointerdown={() => (dragging = true)} onpointerup={() => (dragging = false)} onkeydown={() => (dragging = true)} onkeyup={() => (dragging = false)} onblur={() => (dragging = false)} onpointercancel={() => (dragging = false)} onlostpointercapture={() => (dragging = false)} />
         <div class="ticks" aria-hidden="true">
-          {#each stops as v, i}<span class:on={i === step} class:real={v >= 64 && v <= 256} style="left: {(i / (stops.length - 1)) * 100}%">{v}</span>{/each}
+          {#each stops as v, i}<span class:on={i === step} style="left: {(i / (stops.length - 1)) * 100}%">{v}</span>{/each}
         </div>
-        <div class="real-band" aria-hidden="true" style="--from: {6 / (stops.length - 1)}; --to: {8 / (stops.length - 1)}"><span>常见的每头维度</span></div>
+        <div class="real-band" aria-hidden="true" style="--from: {6 / (stops.length - 1)}; --to: {8 / (stops.length - 1)}"><span>每头常见维度</span></div>
       </div>
-      <output class="num" for="sd-d">{d}</output>
+      <output class="num" for="sd-d">{d}<small> 维</small></output>
     </div>
-    <div class="modes" role="radiogroup" aria-label="分数怎么缩放">
-      {#each modes as m}
-        <button type="button" class="chip-btn" role="radio" aria-checked={mode === m.id} onclick={() => (mode = m.id)}>{#if m.sqrt}除以 <span class="sqrt"><span class="sqrt-sign">√</span><span class="sqrt-arg">d</span></span>{:else}{m.label}{/if}</button>
-      {/each}
-      <span class="ex" role="group" aria-label="分数来源">
-        {#each sets as _, i}<button type="button" class="ex-btn" aria-pressed={seed === i} onclick={() => (seed = i)}>示例 {'ABC'[i]}</button>{/each}
-        <button type="button" class="ex-btn" aria-pressed={seed === 3} onclick={() => (seed = 3)} title={draw === 19 ? '第一组是预选的典型样本' : undefined}>随机向量</button>
-        <button type="button" class="ex-btn swap" class:on={random} tabindex={random ? 0 : -1} aria-hidden={!random} onclick={() => draw++}>换一组随机样本</button>
-      </span>
+
+    <div class="settings">
+      <div class="control-group">
+        <p class="control-title" id="sd-mode">缩放方式</p>
+        <div class="options" role="radiogroup" aria-labelledby="sd-mode">
+          {#each modes as m}
+            <button type="button" class="chip-btn" role="radio" aria-label={m.label} aria-checked={mode === m.id} onclick={() => (mode = m.id)}>{#if m.sqrt}除以 {@html sq}{:else}{m.label}{/if}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="control-group">
+        <p class="control-title" id="sd-source">分数来源</p>
+        <div class="options" role="group" aria-labelledby="sd-source">
+          {#each sets as _, i}<button type="button" class="chip-btn ex-btn" aria-pressed={seed === i} onclick={() => (seed = i)}>示例 {'ABC'[i]}</button>{/each}
+          <button type="button" class="chip-btn ex-btn" aria-pressed={seed === 3} onclick={() => (seed = 3)}
+            title={draw === 19 ? '第一组是预选的典型样本' : undefined}>随机向量</button>
+        </div>
+        <button type="button" class="swap" class:on={random} tabindex={random ? 0 : -1} aria-hidden={!random}
+          aria-label="换一组随机样本" onclick={() => draw++}>换一组</button>
+      </div>
     </div>
   </div>
 
-  <div class="chart" role="img" aria-label="当前词对前面 8 个词的注意力权重，最大的一个是 {pct(maxP)}%">
+  <div class="figure-body">
+  <div class="plot-title">
+    <strong>Softmax 权重<span class="plot-unit">（%）</span></strong>
+    <span class="plot-key">均分基线 12.5%</span>
+  </div>
+  <div class="chart" role="img" aria-label="当前词对含自身的 8 个 token 的注意力权重，最大的是“{words[top]}”，占 {pct(maxP)}%">
     {#each probs as p, i}
       <div class="col">
         <div class="track">
-          <span class="pct num" class:peak={i === top} style="bottom: calc({Math.max(p * 100, 0.8)}% + 6px)">{pct(p)}%</span>
+          <span class="pct num" class:peak={i === top} style="bottom: calc({Math.max(p * 100, 0.8)}% + 6px)">{pct(p)}<span class="percent-sign">%</span></span>
           <div class="bar" class:peak={i === top} class:bad={state === 'collapse' && i === top} style="height: {Math.max(p * 100, 0.8)}%"></div>
         </div>
         <span class="word">{words[i]}</span>
@@ -138,6 +153,8 @@
       </div>
     {/each}
   </div>
+
+  <p class="score-key">词下方是送进 softmax 的分数 <span class="formula">{@html formula[mode].replaceAll('√d', sq)}</span></p>
 
   <div class="readout">
     <div class="stat">
@@ -150,7 +167,7 @@
       <span class="k">权重对分数的敏感度</span>
       <span class="k2">不必到 100%；本演示把 10% 以下算作饱和</span>
     </div>
-    <p class="state" class:bad={state !== 'ok'} class:good={state === 'ok' && mode === 'sqrt'}>
+    <p class="state" class:bad={state === 'collapse'}>
       {#if state === 'collapse'}
         几乎全部注意力都给了“{words[top]}”，softmax 已经饱和：分数变一点，权重几乎不动。
       {:else if state === 'flat'}
@@ -164,7 +181,7 @@
       {/if}
     </p>
     <p class="mode-note">{@html captionMode[mode].replaceAll('√d', sq)}</p>
-    <p class="batch" class:on={random} aria-hidden={!random}>这一组 8 个原始点积的均方根约 <b class="num">{spread.toFixed(1)}</b>，{@html sq} = <b class="num">{Math.sqrt(d).toFixed(1)}</b>。另一批固定的 200 组里，不缩放时有 <b class="num">{batch.bad}</b> 组低于 10%，除以 {@html sq} 后有 <b class="num">{batch.badScaled}</b> 组。</p>
+    {#if random}<p class="batch">这一组 8 个原始点积的均方根约 <b class="num">{spread.toFixed(1)}</b>，{@html sq} = <b class="num">{Math.sqrt(d).toFixed(1)}</b>。另一批固定的 200 组里，不缩放时有 <b class="num">{batch.bad}</b> 组低于 10%，除以 {@html sq} 后有 <b class="num">{batch.badScaled}</b> 组。</p>{/if}
   </div>
   </div>
 
@@ -174,68 +191,83 @@
 </figure>
 
 <style>
-  .chart { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1rem; max-width: 52rem; margin: 0.5rem auto 0; }
+  .controls { padding: var(--figure-pad); background: var(--side-bg); border-bottom: 1px solid var(--line); }
+  .slider { display: grid; grid-template-columns: auto minmax(0, 1fr) 5.25rem; align-items: start; gap: var(--space-3); }
+  .slider .lab, .slider output { line-height: 36px; }
+  .track-wrap { position: relative; padding-bottom: 1.95rem; }
+  .track-wrap input { width: 100%; position: relative; z-index: 1; margin: 0; }
+  .ticks { position: absolute; left: 9px; right: 9px; top: 33px; height: 1rem; }
+  .ticks span { position: absolute; transform: translateX(-50%); font-size: 0.71rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .ticks span.on { color: var(--brand); font-weight: 650; }
+  .real-band { position: absolute; top: 3.05rem; left: calc(9px + (100% - 18px) * var(--from)); width: calc((100% - 18px) * (var(--to) - var(--from))); border-top: 1px solid var(--rule); }
+  .real-band span { position: absolute; left: 50%; top: 0.15rem; transform: translateX(-50%); white-space: nowrap; font-size: 0.7rem; color: var(--soft); }
+  .lab { font-size: 0.88rem; color: var(--text); white-space: nowrap; }
+  .slider output { font-size: 1.17rem; font-weight: 650; color: var(--ink); text-align: right; white-space: nowrap; }
+  .slider output small { margin-inline-start: 0.18em; font-size: 0.78rem; font-weight: 500; color: var(--soft); }
+  i { font-family: 'KaTeX_Math', serif; font-size: 1.08em; }
+  .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: end; gap: var(--space-3) var(--space-6); margin-top: var(--space-3); }
+  .control-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .control-title { grid-area: 1 / 1; margin: 0; font-size: 0.82rem; font-weight: 600; color: var(--text); line-height: 1.65rem; }
+  .options { grid-area: 2 / 1 / 3 / -1; display: flex; flex-wrap: wrap; gap: 0.32rem; margin-top: var(--space-1); }
+  .ex-btn { padding-inline: 0.58rem; white-space: nowrap; }
+  .swap { grid-area: 1 / 2; justify-self: end; visibility: hidden; opacity: 0; color: var(--brand); border: 0; padding: 0 0.3rem; background: none; font: inherit; font-size: 0.8rem; line-height: 1.65rem; cursor: pointer; transition: opacity var(--dur-1) var(--ease-out); }
+  .swap.on { visibility: visible; opacity: 1; }
+  .swap:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+  .plot-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); font-size: 0.9rem; color: var(--ink); }
+  .plot-unit { display: none; }
+  .plot-key { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--soft); font-size: 0.77rem; }
+  .plot-key::before { content: ''; width: 1.1rem; border-top: 1px dashed var(--fig-soft); }
+  .chart { --plot-top: 1.25rem; --plot-height: clamp(8.4rem, 21cqi, 10.5rem); position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(0.26rem, 1.6cqi, 0.9rem); }
+  .chart::before, .chart::after { content: ''; position: absolute; inset-inline: 0; pointer-events: none; }
+  .chart::before { top: calc(var(--plot-top) + 0.875 * var(--plot-height)); border-top: 1px dashed var(--fig-soft); }
+  .chart::after { z-index: 1; top: calc(var(--plot-top) + var(--plot-height)); border-top: 1px solid var(--fig-line); }
   .col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-  /* 柱子和它上面的百分比用同一个时长和曲线，一起到新位置；拖滑块时都直接跟手 */
-  .pct { position: absolute; left: 0; right: 0; text-align: center; font-size: 0.78rem; color: var(--soft); transition: color var(--dur-2) var(--ease-out), bottom var(--dur-3) var(--ease-move); }
+  /* 柱子和它上面的百分比共用一个时钟，拖动时跟手。 */
+  .pct { position: absolute; left: 50%; translate: -50% 0; padding-inline: 0.12em; background: var(--surface); white-space: nowrap; font-size: 0.78rem; color: var(--soft); transition: color var(--dur-2) var(--ease-out), bottom var(--dur-3) var(--ease-move); }
   .pct.peak { color: var(--ink); font-weight: 650; }
-  .track { position: relative; width: 100%; height: 11rem; display: flex; align-items: flex-end; margin-top: 1.3rem; }
-  .bar {
-    width: 100%;
-    background: color-mix(in srgb, var(--fig-ink) 22%, var(--surface));
-    border-radius: 6px 6px 2px 2px;
-    transition: height var(--dur-3) var(--ease-move), background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
-  }
+  .track { position: relative; width: 100%; height: var(--plot-height); display: flex; align-items: flex-end; margin-top: var(--plot-top); }
+  .bar { width: 100%; background: color-mix(in srgb, var(--fig-ink) 24%, var(--surface)); border-radius: var(--r-sm) var(--r-sm) 1px 1px;
+    transition: height var(--dur-3) var(--ease-move), background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
   .sm.dragging .bar, .sm.dragging .pct { transition-duration: 0ms; }
   .bar.peak { background: var(--fig-ink); }
   :global([data-theme='dark']) .bar.peak { background: color-mix(in srgb, var(--fig-ink) 78%, var(--surface)); }
-  /* 饱和：浅红底加红描边（和其他图的“失败”一致），色弱也能靠描边认出来 */
+  /* 饱和柱加描边，变化不只靠红色。 */
   .bar.bad { background: color-mix(in srgb, var(--c-bad) 18%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--c-bad); }
-  .word { font-family: var(--font-serif); font-size: 1.05rem; color: var(--ink); margin-top: 0.7rem; white-space: nowrap; }
-  .score { font-size: 0.74rem; color: var(--soft); margin-top: 0.1rem; }
+  .word { font-family: var(--font-serif); font-size: 1.02rem; color: var(--ink); margin-top: 0.48rem; white-space: nowrap; }
+  .score { font-size: 0.75rem; color: var(--soft); margin-top: 0.12rem; }
+  .score-key { margin: var(--space-2) 0 0; color: var(--soft); font-size: 0.77rem; }
+  .formula { margin-inline-start: var(--space-1); color: var(--ink); font-family: KaTeX_Main, serif; white-space: nowrap; }
 
-  .controls { max-width: 40rem; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
-  .slider { width: 100%; display: grid; grid-template-columns: auto 1fr 3.5rem; align-items: start; gap: 1rem; }
-  .slider .lab, .slider output { line-height: 36px; }
-  .track-wrap { position: relative; padding-bottom: 2.4rem; }
-  .track-wrap input { width: 100%; position: relative; z-index: 1; }
-  .ticks { position: absolute; left: 9px; right: 9px; top: 34px; height: 1rem; }
-  .ticks span { position: absolute; transform: translateX(-50%); font-size: 0.7rem; color: var(--soft); font-variant-numeric: tabular-nums; }
-  .ticks span.on { color: var(--ink); font-weight: 650; }
-  .real-band { position: absolute; top: 3.2rem; height: 0; left: calc(9px + (100% - 18px) * var(--from)); width: calc((100% - 18px) * (var(--to) - var(--from))); border-top: 2px solid var(--line); }
-  .real-band span { position: absolute; left: 50%; top: 0.15rem; transform: translateX(-50%); white-space: nowrap; font-size: 0.7rem; color: var(--soft); }
-  .lab { font-size: 0.9rem; color: var(--soft); white-space: nowrap; }
-  .slider output { font-size: 1.15rem; font-weight: 650; color: var(--ink); text-align: right; }
-  i { font-family: 'KaTeX_Math', serif; font-size: 1.08em; }
-  .modes { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem; }
-  .ex { display: inline-flex; gap: 0.3rem; margin-left: 0.6rem; padding-left: 0.9rem; border-left: 1px solid var(--line); }
-  .ex-btn { font: inherit; font-size: 0.8rem; min-height: 32px; padding: 0 0.55rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
-  .ex-btn:active { transform: scale(0.97); }
-  /* “换一组”只在随机向量时可用：一直占着位置，只淡入淡出，旁边的按钮不挪 */
-  .ex-btn.swap { opacity: 0; pointer-events: none; }
-  .ex-btn.swap.on { opacity: 1; pointer-events: auto; }
-  .ex-btn:hover { color: var(--ink); background: var(--wash); }
-  .ex-btn[aria-pressed='true'] { color: var(--ink); background: var(--wash); border-color: var(--soft); }
-
-  .readout { max-width: 46rem; margin: 1.25rem auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; row-gap: 0.6rem; align-items: start; }
-  .stat { display: flex; flex-direction: column; }
-  .v { font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; transition: color var(--dur-2) var(--ease-out); }
+  .readout { margin: var(--space-4) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); row-gap: 0.45rem; align-items: start; }
+  .stat { display: flex; flex-direction: column; min-height: 100%; }
+  .stat + .stat { padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--line); }
+  .v { font-size: 2.1rem; font-weight: 700; line-height: 1.1; color: var(--ink); letter-spacing: -0.025em; transition: color var(--dur-2) var(--ease-out); }
   .v.bad { color: var(--c-bad-ink); }
-  .k { font-size: 0.78rem; color: var(--soft); margin-top: 0.3rem; }
-  .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; }
-  .state { grid-column: 1 / -1; min-height: calc(1.7em * 2); margin: 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  .k { font-size: 0.84rem; font-weight: 600; color: var(--text); margin-top: 0.3rem; }
+  .k2 { font-size: 0.76rem; color: var(--soft); margin-top: 0.12rem; }
+  .state { grid-column: 1 / -1; min-height: 2lh; margin: var(--space-2) 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .state.bad { color: var(--c-bad-ink); }
-  .state.good { color: var(--c-value-ink); }
-  .mode-note { grid-column: 1 / -1; height: calc(1.6em * 2); margin: 0; font-size: 0.86rem; line-height: 1.6; color: var(--soft); }
-  .batch { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
-  .batch.on { opacity: 1; }
-  .batch { grid-column: 1 / -1; min-height: calc(1.6em * 2); margin: 0; font-size: 0.82rem; line-height: 1.6; color: var(--soft); }
+  .mode-note, .batch { grid-column: 1 / -1; margin: 0; font-size: 0.83rem; line-height: 1.6; color: var(--soft); }
+  .mode-note { min-height: 2lh; }
+  .batch { padding-top: var(--space-2); border-top: 1px solid var(--line); }
   .batch b { color: var(--ink); font-weight: 650; }
   @container (max-width: 34rem) {
-    .mode-note { height: auto; min-height: calc(1.6em * 2); }
+    .settings { grid-template-columns: minmax(0, 1fr); }
   }
   @container (max-width: 26rem) {
-    .chart { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.25rem; }
+    .slider { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); }
+    .slider output { grid-column: 2; grid-row: 1; }
+    .track-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .ticks span:nth-child(even) { display: none; }
+    .options .chip-btn { padding-inline: 0.55rem; }
+    .pct, .score { font-size: 0.68rem; }
     .word { font-size: 0.86rem; }
+    .stat + .stat { padding-inline-start: var(--space-2); }
+    .state { min-height: 3lh; }
+  }
+  @container (max-width: 19rem) {
+    .plot-unit { display: inline; }
+    .percent-sign { display: none; }
   }
 </style>

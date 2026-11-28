@@ -114,12 +114,12 @@
 <div class="picker">
   <span class="p-title">{label}</span>
   <div class="row" role="radiogroup" aria-label="选择模型" onkeydown={radioKey}>
-    {#if general}<button type="button" class="m-btn" role="radio" aria-checked={value === ''} tabindex={value === '' ? 0 : -1} onclick={() => onpick('')}>通用结构</button><span class="sep" aria-hidden="true"></span>{/if}
+    {#if general}<button type="button" class="m-btn chip-btn" role="radio" aria-checked={value === ''} tabindex={value === '' ? 0 : -1} onclick={() => onpick('')}>通用结构</button><span class="sep" aria-hidden="true"></span>{/if}
     {#each row as m, i (m.id)}
-      <button type="button" class="m-btn" class:compact-hidden={i >= compactCount && value !== m.id} role="radio" aria-checked={value === m.id} tabindex={value === m.id || (!general && !current && m === row[0]) ? 0 : -1} title={m.name} onclick={() => onpick(m.id)} in:fade={t(2)}>{nameOf(m)}</button>
+      <button type="button" class="m-btn chip-btn" class:compact-hidden={i >= compactCount && value !== m.id} role="radio" aria-checked={value === m.id} tabindex={value === m.id || (!general && !current && m === row[0]) ? 0 : -1} title={m.name} onclick={() => onpick(m.id)} in:fade={t(2)}>{nameOf(m)}</button>
     {/each}
     <span class="more-wrap">
-      <button type="button" class="m-btn more" bind:this={btn} aria-haspopup="dialog" aria-expanded={open} onclick={() => (open ? hide() : show())}>
+      <button type="button" class="m-btn chip-btn more" bind:this={btn} aria-haspopup="dialog" aria-expanded={open} onclick={() => (open ? hide() : show())}>
         全部模型<span class="n">{pool.length}</span><span class="chev" class:up={open} aria-hidden="true"></span>
       </button>
       {#if open}
@@ -153,16 +153,11 @@
 </div>
 
 <style>
-  /* 按钮和结构图里的方框同一种样子：小圆角、细线、12.5px */
   .picker { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
   .p-title { font-size: 0.8rem; font-weight: 650; color: var(--ink); white-space: nowrap; }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
   .sep { width: 1px; height: 18px; margin: 0 0.3rem; background: var(--line); }
-  .m-btn { font: inherit; font-size: 0.81rem; min-height: 32px; padding: 0 0.65rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out); }
-  .m-btn:hover { border-color: var(--soft); color: var(--ink); }
-  .m-btn:active { transform: scale(0.97); }
-  .m-btn[aria-checked='true'] { background: var(--brand-wash); border-color: var(--brand); color: var(--brand); }
+  .m-btn.chip-btn { padding-inline: 0.65rem; white-space: nowrap; }
   .more { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--ink); }
   .more[aria-expanded='true'] { border-color: var(--soft); background: var(--wash); }
   .n { font-size: 0.72rem; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -181,8 +176,8 @@
   .opt { font: inherit; font-size: 0.82rem; min-height: 32px; padding: 0 0.65rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; white-space: nowrap;
     transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
   .opt.act { background: var(--wash); color: var(--ink); }
-  /* 当前选中：墨色边线，不加粗（加粗会让同一行的按钮移位） */
-  .opt.on { border-color: var(--ink); color: var(--ink); }
+  .opt.on { background: var(--brand-wash); border-color: var(--brand-line); color: var(--brand); }
+  .opt.on.act { border-color: var(--brand); }
   .empty { margin: 0.6rem 0.2rem; font-size: 0.85rem; color: var(--soft); }
   @media (max-width: 39rem) {
     .m-btn.compact-hidden { display: none; }
@@ -190,7 +185,7 @@
     .p-title { width: 100%; }
     .row { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sep { display: none; }
-    .m-btn { width: 100%; min-height: 34px; white-space: normal; }
+    .m-btn.chip-btn { width: 100%; min-height: calc(var(--control-min) + 2px); white-space: normal; }
     .more { justify-content: center; }
   }
 </style>

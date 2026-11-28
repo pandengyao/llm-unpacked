@@ -42,36 +42,54 @@ const segs = (g: (typeof sec.groups)[number]) => segmentsOf(g.id, g.items, g.sub
   })}
 </nav>
 <script is:inline>
-  // 收起状态记在 localStorage（v2：按稳定的组、段 id 存），换页也记得；在目录画出来之前就恢复，不播动画。
+  // 读者展开或收起的组按稳定 id 保存，并兼容原来只记录收起组的数组。
   // 当前页所在的组和小段总是展开。
   // 读者点标题时：内容的高度从当前值动到目标值（dur-2，移动曲线），箭头同时转；动画中再点，从此刻的高度接着往回走。
   (() => {
     const KEY = 'llmu-side-fold2';
-    let closed = [];
-    try { closed = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch {}
+    const read = () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem(KEY) || '{}');
+        if (Array.isArray(stored)) return Object.fromEntries(stored.map((id) => [id, false]));
+        return stored && typeof stored === 'object' ? stored : {};
+      } catch { return {}; }
+    };
+    const saved = read();
+    const compact = matchMedia('(max-width: 56rem)');
     const nav = document.currentScript.previousElementSibling;
     const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const save = (id, open) => {
-      const set = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
-      open ? set.delete(id) : set.add(id);
-      localStorage.setItem(KEY, JSON.stringify([...set]));
+      saved[id] = open;
+      try { localStorage.setItem(KEY, JSON.stringify({ ...read(), [id]: open })); }
+      catch { /* 关闭存储时仍可展开和收起。 */ }
     };
     nav.querySelectorAll('details[data-fold]').forEach((d) => {
-      if (closed.includes(d.dataset.fold) && !d.hasAttribute('data-current')) d.open = false;
+      const id = d.dataset.fold;
+      const isGroup = d.classList.contains('group');
+      const current = d.hasAttribute('data-current');
+      d.open = current || (saved[id] ?? (!compact.matches && isGroup));
       const sum = d.querySelector(':scope > summary');
       const body = d.querySelector(':scope > summary + *');
       let want = d.open, anim = null;
+      if (isGroup && !current) compact.addEventListener('change', () => {
+        if (Object.hasOwn(saved, id)) return;
+        anim?.cancel();
+        anim = null;
+        body.style.overflow = '';
+        d.classList.remove('is-closing');
+        d.open = want = !compact.matches;
+      });
       sum.addEventListener('click', (e) => {
         e.preventDefault();
         want = !want;
-        save(d.dataset.fold, want);
+        save(id, want);
         // 收起时焦点在里面，送回标题
         if (!want && d.contains(document.activeElement) && document.activeElement !== sum) sum.focus();
         const from = body.getBoundingClientRect().height;
         anim?.cancel(); anim = null;
         d.classList.toggle('is-closing', !want);
         d.open = true;
-        if (reduce()) { d.open = want; d.classList.remove('is-closing'); return; }
+        if (reduce()) { body.style.overflow = ''; d.open = want; d.classList.remove('is-closing'); return; }
         const to = want ? body.scrollHeight : 0;
         body.style.overflow = 'hidden';
         const cs = getComputedStyle(document.documentElement);
@@ -83,19 +101,19 @@ const segs = (g: (typeof sec.groups)[number]) => segmentsOf(g.id, g.items, g.sub
   })();
 </script>
 <style>
-  /* 两级可以收起：组（注意力、FFN……）和组里的小段（KV 共享与压缩……）。
-     条目挂在一条细竖线上；所有条目同一种字色，写好完整讲解的只多一个墨绿圆点 */
-  .side { font-size: 0.86rem; }
-  .overview { display: block; padding: 0.35rem 0.6rem; border-radius: 6px; font-weight: 650; color: var(--ink); line-height: 1.45; }
-  .overview + .group { margin-top: 1rem; }
-  .group { margin-bottom: 0.9rem; }
+  /* 组名、小段和文章通过间距与缩进区分。 */
+  .side { font-size: 0.88rem; overflow-wrap: anywhere; }
+  .overview { display: block; padding: 0.35rem 0.6rem; border-radius: var(--r-sm); font-weight: 650; color: var(--ink); line-height: 1.45; }
+  .overview + .group { margin-top: var(--space-3); }
+  .group { margin-bottom: var(--space-2); }
   summary { list-style: none; cursor: pointer; user-select: none; }
   summary::-webkit-details-marker { display: none; }
-  .g-title { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.6rem 0.3rem 0.3rem; border-radius: 6px; font-size: 0.78rem; font-weight: 650; color: var(--ink); }
-  .sub { display: flex; align-items: center; gap: 0.35rem; margin: 0.45rem 0 0.1rem -1px; padding: 0.15rem 0.6rem 0.15rem 0.55rem; border-left: 1px solid transparent; font-size: 0.72rem; font-weight: 600; color: var(--soft); }
+  .g-title { display: flex; align-items: center; gap: 0.4rem; min-height: 2rem; padding: 0.25rem 0.55rem 0.25rem 0.25rem; border-radius: var(--r-sm); font-size: 0.86rem; font-weight: 650; color: var(--ink); }
+  .sub { display: flex; align-items: center; gap: 0.35rem; min-height: 1.85rem; margin: 0.18rem 0 0.08rem; padding: 0.2rem 0.55rem; border-radius: var(--r-sm); font-size: 0.78rem; font-weight: 600; color: var(--soft); }
   summary:hover { color: var(--ink); }
-  .g-title:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-  summary:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 6px; }
+  :is(.g-title, .sub):hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  [data-current] > summary { color: var(--brand); }
+  summary:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: var(--r-sm); }
   /* 小三角：展开时朝下，收起时朝右 */
   .chev { width: 0.9rem; height: 0.9rem; flex: none; display: inline-grid; place-items: center; transition: transform var(--dur-2) var(--ease-move); }
   .chev::before { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-1px, -1px); opacity: 0.7; }
@@ -105,16 +123,19 @@ const segs = (g: (typeof sec.groups)[number]) => segmentsOf(g.id, g.items, g.sub
   .single > .g-title { cursor: default; }
   .single > .g-title:hover { background: none; }
   .single > .g-title .chev { visibility: hidden; }
-  .count { margin-left: auto; font-size: 0.68rem; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
-  details:not([open]) > summary .count, details.is-closing > summary .count { color: var(--soft); }
+  .count { margin-left: auto; font-size: 0.73rem; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; visibility: hidden; }
+  details:not([open]) > summary .count, details.is-closing > summary .count { visibility: visible; }
   .g-body { margin: 0.15rem 0 0 0.75rem; border-left: 1px solid var(--line); }
   ul { list-style: none; margin: 0; padding: 0; }
   .seg ul { margin-left: 0.55rem; }
-  .group a { display: block; margin-left: -1px; padding: 0.24rem 0.6rem 0.24rem 0.85rem; border-left: 1px solid transparent; color: var(--text); line-height: 1.45; }
-  .seg a { margin-left: calc(-0.55rem - 1px); padding-left: calc(0.85rem + 0.55rem); }
+  .group a { display: block; margin-left: -1px; padding: 0.29rem 0.55rem 0.29rem 0.78rem; border-left: 1px solid transparent; color: var(--text); line-height: 1.45; }
+  .seg a { margin-left: calc(-0.55rem - 1px); padding-left: calc(0.78rem + 0.55rem); }
   .overview:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
   .group a:hover { color: var(--ink); border-left-color: var(--soft); }
   .overview[aria-current='page'] { background: var(--brand-wash); color: var(--brand); }
-  .group a[aria-current='page'] { color: var(--brand); font-weight: 600; border-left-color: var(--brand); background: var(--brand-wash); border-radius: 0 6px 6px 0; }
-  .group a[aria-current='page']::after { display: none; }
+  .group a[aria-current='page'] { color: var(--brand); font-weight: 600; border-left-color: var(--brand); background: var(--brand-wash); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+  @media (max-width: 56rem) {
+    .overview, .group a { padding-block: 0.55rem; }
+    .g-title, .sub { min-height: 2.5rem; }
+  }
 </style>
