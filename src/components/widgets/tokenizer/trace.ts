@@ -47,3 +47,27 @@ export function buildTrace(sample: Sample, rules: Rule[], ids: Record<string, nu
   }
   return { nodes, frames };
 }
+
+// A candidate is a learned rule with at least one adjacent occurrence in this frame.
+export function candidates(pieces: Piece[], rules: Rule[]) {
+  const pairs = new Map<string, [Piece, Piece]>();
+  for (let i = 1; i < pieces.length; i++) {
+    const left = pieces[i - 1], right = pieces[i];
+    const key = left.hex + ':' + right.hex;
+    if (left.segment === right.segment && !pairs.has(key)) pairs.set(key, [left, right]);
+  }
+  return rules.flatMap(([a, b, rank]) => {
+    const match = pairs.get(a + ':' + b);
+    return match ? [{ rank, left: match[0], right: match[1] }] : [];
+  });
+}
+
+export function utf8Groups(character: string) {
+  const bytes = encoder.encode(character);
+  return Array.from(bytes, (byte, i) => {
+    const bits = byte.toString(2).padStart(8, '0');
+    const prefixLength = i === 0 ? (bytes.length === 1 ? 1 : bytes.length + 1) : 2;
+    return { hex: byte.toString(16).padStart(2, '0').toUpperCase(),
+      prefix: bits.slice(0, prefixLength), payload: bits.slice(prefixLength) };
+  });
+}

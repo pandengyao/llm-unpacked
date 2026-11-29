@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE.parents[1] / "src/components/widgets/token-bpe.json"
-EXAMPLES = ["模型", "龘", "𠀀", "大语言模型把文字切成 token，再查表变成向量", "模型龘", "token", " token"]
+EXAMPLES = ["模型", "龘", "𠀀", "大语言模型把文字切成 token，再查表变成向量", "模型龘", "token", " token", "模型模型龘"]
 
 
 def byte_alphabet():
@@ -47,9 +47,11 @@ def export(path):
                 candidates = [(ranks[p], i, p) for i, p in enumerate(zip(pieces, pieces[1:])) if p in ranks]
                 if not candidates:
                     break
-                rank, index, (left, right) = min(candidates)
+                # Keep losing legal pairs too, so the displayed choice is exhaustive.
+                for order, _, (a, b) in candidates:
+                    used[order] = [hexify(a), hexify(b), order]
+                _, index, (left, right) = min(candidates)
                 joined = left + right
-                used[rank] = [hexify(left), hexify(right), rank]
                 ids[hexify(joined)] = model["vocab"][joined]
                 pieces[index:index + 2] = [joined]
             final_ids.extend(model["vocab"][piece] for piece in pieces)

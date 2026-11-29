@@ -1,0 +1,14 @@
+/* Keep the experiment within reach at the top of this topic. */
+.knowledge-article:has(#bpe-studio) {
+  padding-top: clamp(1rem, 2.4vw, 2.1rem);
+
+  & .page-head { margin-bottom: .85rem; }
+  & .page-head h1 { margin-bottom: .3rem; }
+  & .full-name { display: inline; margin: 0 .45rem 0 0; font-size: .87rem; }
+  & .page-head .lead { display: inline; font-size: .98rem; }
+  & .essence { max-width: none; margin-bottom: 1rem; padding-block: .1rem; }
+  & .essence .e-label { display: inline; margin-right: .5rem; }
+  & .essence .e-text { display: inline; font-size: .94rem; line-height: 1.65; }
+  & .inline-toc { margin-bottom: .7rem; padding-block: .1rem; }
+  & .body > h2:first-of-type { border: 0; padding: 0; margin: .65rem 0 .4rem; }
+}

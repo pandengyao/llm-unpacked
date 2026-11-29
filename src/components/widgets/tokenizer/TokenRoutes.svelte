@@ -1,67 +1,160 @@
 <script lang="ts">
   import data from '../token-bpe.json';
-  import { label } from './trace';
-  const input = data.samples[4];
-  const bytes = Array.from(new TextEncoder().encode(input.text), n => n.toString(16).padStart(2,'0'));
-  const vocabulary = new Map(Object.entries(data.ids).map(([hex, id]) => [id, hex]));
-  const methods = [
-    {name:'按字节', pieces:bytes.map(h => h.toUpperCase()), ids:bytes.map(h => parseInt(h,16)), note:'每个 UTF-8 字节占一个位置。这里直接用字节值 0–255 作编号。'},
-    {name:'按字', pieces:[...input.text], ids:[0,1,2], note:'每个 Unicode 码点占一个位置。这里为三个字各设一行，编号为教学示例。'},
-    {name:'按词', pieces:['模型','〈未知〉'], ids:[1,0], note:'示例词表只收录“模型”和未知项。换一个未收录的字也会落到同一行。'},
-    {name:'Qwen3 BPE', pieces:input.expected.map(id => label(vocabulary.get(id)!)), ids:input.expected, note:'“模型”共用一个位置，“龘”占两个。两个字节片段拼回去，仍是原来的字。'},
-  ];
-  let mode = $state(3), selected = $state(0);
-  const route = $derived(methods[mode]), n = $derived(route.ids.length);
+  import weights from './embedding-rows.json';
+  import { splitRoutes } from './routes';
+  const vocab = new Map(Object.entries(data.ids).map(([hex,id]) => [id,hex]));
+  const inputs = [data.samples[4],data.samples[7]];
+  const fixtures = inputs.map(s => splitRoutes(s,vocab));
+  const methods = ['字节','按字','按词','Qwen3'];
+  const notes = ['UTF-8 字节值直接作 ID。','按 Unicode 码点切分，使用示例编号。','示例词表只收录“模型”和未知项。','真实 BPE 编号，片段宽度对应原文字节数。'];
+  const measured: Record<string,number[]> = weights.rows;
+  let moves = $state(0);
+  let input = $state(0), mode = $state(3), offset = $state(0), column = $state(0);
+  const routes = $derived(fixtures[input]), route = $derived(routes[mode]);
+  const selected = $derived(route.findIndex(p => p.start<=offset && offset<p.end));
+  const piece = $derived(route[selected]), n = $derived(route.length);
+  const vector = $derived(mode===3 ? measured[piece.id] : null);
+  const tone = (index: number) => 'var(--c-obj-'+(index%4+1)+')';
+  function choose(method: number, start: number) { mode=method; offset=start; moves++; }
 </script>
 
-<figure class="routes" aria-label="比较同一串文字的四种切法">
-  <div class="head"><strong>同一串文字</strong><b>模型龘</b></div>
-  <div class="switch" role="group" aria-label="切分方法">{#each methods as m,i}
-    <button type="button" aria-pressed={i === mode} onclick={() => { mode=i; selected=0; }}>{m.name}</button>
-  {/each}</div>
-  <div class="tokens" role="group" aria-label="选择片段查看 Embedding 行">
-    {#each route.pieces as p,i}<button type="button" style={'--tone:var(--c-obj-'+(i%4+1)+')'} aria-pressed={selected===i} onclick={() => selected=i}><small>位置 {i+1}</small>{p}</button>{/each}
-  </div>
-  <p class="note">{route.note}</p>
-  <div class="panels">
-    <div class="panel">
-      <div class="label">Embedding 查表</div>
-      <div class="lookup"><b>{route.pieces[selected]}</b><span>→</span><code>ID {route.ids[selected]}</code></div>
-      <div class="vector"><span>第 {route.ids[selected]} 行</span><i></i><i></i><i></i><em>…</em><i></i></div>
-      <small>{mode===3 ? 'Qwen3-0.6B 每行 1,024 维，格子示意维度。' : '示意词表。每个位置按自己的 ID 取一行向量。'}</small>
-    </div>
-    <div class="panel">
-      <div class="label">因果注意力 · 单头</div>
-      <div class="causal">
-        <svg viewBox="0 0 91 91" role="img" aria-label={'因果遮罩有 '+n*(n+1)/2+' 个可见位置对'}>
-          {#each route.ids as _,i}{#each route.ids as _,j}
-            <rect x={j*90/n} y={i*90/n} width={90/n-1.5} height={90/n-1.5} rx="1.5" class:valid={j<=i} class:chosen={i===selected && j<=i} />
-          {/each}{/each}
-        </svg>
-        <div><strong>{n*(n+1)/2}</strong> 个可见位置对<br/><small>{n} 个位置 · 计入自身<br/>描边是位置 {selected+1} 可看的前文与自身</small></div>
+<figure class="routes" aria-label="切分、查表与因果注意力">
+  <header><div><small>切分对照</small><strong>同一串文字，四种边界</strong></div>
+    <div class="inputs" role="group" aria-label="选择对照文本">{#each inputs as s,i}
+      <button type="button" aria-pressed={input===i} onclick={() => { input=i; offset=0; }}>{s.text}</button>
+    {/each}</div>
+  </header>
+  <div class="axis-window" role="region" aria-label="按原文字节对齐的切分边界" tabindex={input===1 ? 0 : undefined}>
+  <div class="ruler" style:--bytes={routes[0].length}>
+    <div class="line source"><small>原文</small><div class="track">{#each routes[1] as c}<b style:grid-column={'span '+(c.end-c.start)}>{c.text}</b>{/each}</div><small>段数</small></div>
+    {#each routes as row,m}
+      <div class="line" class:active={mode===m}>
+        <button type="button" class="method" aria-pressed={mode===m} onclick={() => choose(m,offset)}>{methods[m]}</button>
+        <div class="track" role="group" aria-label={methods[m]+'切分'}>
+          {#each row as p,i}
+            <button type="button" class="segment" aria-pressed={mode===m && selected===i} aria-label={methods[m]+'，位置 '+(i+1)+'，'+p.text+'，编号 '+p.id}
+              style:grid-column={'span '+(p.end-p.start)} style:--tone={tone(i)} onclick={() => choose(m,p.start)}>{p.text}</button>
+          {/each}
+        </div><b class="count">{row.length}</b>
       </div>
-    </div>
+    {/each}
   </div>
-  <figcaption>比较切法对序列长度的影响。方格统计可见的注意力关系；实际耗时取决于模型和内核。</figcaption>
+  </div>
+  <div class="hint">{#if input===1}<span class="pan-hint">横滑看完整字节轴。 </span>{/if}{notes[mode]} 点片段查看它送入模型的位置。</div>
+  <div class="pipeline" style:--tone={tone(selected)}>
+    <section class="lookup">
+      <h3>查 Embedding 表</h3>
+      <div class="ticket"><b>{piece.text}</b><span>→</span><code>ID {piece.id}</code></div>
+      {#if vector}
+        <div class="measure" aria-label="选择向量分量">
+          {#each vector as val,j}
+            <button type="button" class="bar" aria-pressed={column===j} aria-label={'第 '+(j+1)+' 维，值 '+val}
+              onclick={() => column=j}><i style:height={Math.abs(val)/.08*50+'%'} style:top={val<0?'50%':(50-val/.08*50)+'%'}></i><small>{j}</small></button>
+          {/each}
+        </div>
+        <div class="readout"><code>E[{piece.id}, {column}]</code><b>{vector[column].toFixed(5)}</b></div>
+        <small>模型权重 · 前 8／1,024 维 · 横线为零</small>
+      {:else}
+        <div class="symbol"><b>E[{piece.id}, : ]</b></div>
+        <small>示意词表 · 此 ID 对应的一行向量</small>
+      {/if}
+    </section>
+    <section class="positions">
+      {#key moves}{#if moves}<i class="flow first" aria-hidden="true"></i>{/if}{/key}
+      <h3>排入输入序列</h3>
+      <div class="matrix" role="group" aria-label="按输入位置选择向量">
+        {#each route as p,i}
+          <button type="button" class:same={i!==selected && p.id===piece.id} aria-pressed={i===selected} onclick={() => choose(mode,p.start)} aria-label={'位置 '+(i+1)+'，取第 '+p.id+' 行'}>
+            <span>{i+1}</span><b>E[{p.id}]</b>
+          </button>
+        {/each}
+      </div>
+      <small>{n} 行 × {mode===3 ? '1,024' : 'd'} 维</small>
+    </section>
+    <section class="attention">
+      {#key moves}{#if moves}<i class="flow second" aria-hidden="true"></i>{/if}{/key}
+      <h3>因果注意力</h3>
+      <svg viewBox="-1 -1 102 102" role="img" aria-label={'单头因果遮罩，位置 '+(selected+1)+' 可以看前 '+(selected+1)+' 个位置'}>
+        {#each route as _,i}{#each route as _,j}
+          <rect x={j*100/n} y={i*100/n} width={100/n-1} height={100/n-1} rx="1" class:valid={j<=i} class:chosen={i===selected && j<=i} />
+        {/each}{/each}
+      </svg>
+      <div class="pairs"><b>{n*(n+1)/2}</b> 个可见位置对</div>
+      <small>第 {selected+1} 行可看位置 1–{selected+1}</small>
+    </section>
+  </div>
+  <details class="source-note"><summary>核对向量与计算口径</summary>
+    <p>柱高是 Qwen3-0.6B 输入权重 model.embed_tokens.weight 的 BF16 数值，纵轴固定为 ±0.08，分量索引从 0 起。重复的 ID 取同一行，进入序列后仍占各自的位置。其他三种切法使用示意词表。</p>
+    <p>遮罩只表示每个查询位置允许看的键位置。单头共有 T(T+1)/2 个可见位置对，图中没有运行注意力计算。实际耗时取决于模型和内核。<a href={'https://huggingface.co/Qwen/Qwen3-0.6B/tree/'+weights.revision}>固定版本权重 ↗</a></p>
+  </details>
 </figure>
+
 <style>
-  .routes { margin:1rem 0 1.5rem; background:var(--surface); border:1px solid var(--rule); border-radius:var(--r-lg); overflow:hidden; font:.88rem/1.5 var(--font-ui); }
-  .head,.switch,.tokens,.note,.panels { margin-inline:clamp(.9rem,2vw,1.5rem); }
-  .head { display:flex; align-items:baseline; gap:1rem; padding:1.15rem 0 .7rem; }
-  .head strong,.label { font-size:.82rem; color:var(--soft); } .head b { font:600 1.6rem var(--font-serif); }
-  button { color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:var(--r-sm); font:inherit; cursor:pointer; }
-  .switch,.tokens { display:flex; flex-wrap:wrap; gap:.35rem; }
-  .switch button { padding:.35rem .65rem; } .switch button[aria-pressed=true] { background:var(--brand-wash); border-color:var(--brand); color:var(--brand); }
-  .tokens { margin-top:1rem; } .tokens button { min-width:3.3rem; padding:.32rem .52rem; border-color:color-mix(in srgb,var(--tone) 65%,var(--surface)); background:color-mix(in srgb,var(--tone) 10%,var(--surface)); font:600 .96rem var(--font-code); }
-  .tokens button[aria-pressed=true] { outline:2px solid var(--fig-ink); outline-offset:-2px; }
-  .tokens small { display:block; font:.67rem/1.65 var(--font-ui); color:var(--soft); }
-  .routes p.note { margin:.65rem clamp(.9rem,2vw,1.5rem) .9rem; min-height:2.7em; font-size:.86rem; }
-  .panels { display:grid; grid-template-columns:1fr 1fr; border-block-start:1px solid var(--line); padding-block:1rem; }
-  .panel { min-width:0; } .panel+.panel { padding-left:1rem; border-left:1px solid var(--line); }
-  .lookup,.vector,.causal { display:flex; align-items:center; gap:.5rem; margin:.65rem 0; flex-wrap:wrap; }
-  .lookup code { font:.85rem var(--font-code); }
-  .vector span { font-size:.78rem; margin-right:.2rem; } .vector { gap:.2rem; } .vector i { width:1.1rem; height:1.2rem; background:var(--fig-fill); border:1px solid var(--fig-soft); }
-  .vector em { font-style:normal; } .panel small,figcaption { font-size:.74rem; color:var(--soft); } .causal { gap:.75rem; flex-wrap:nowrap; } .causal strong { font:650 1.5rem var(--font-display); } .causal svg { flex:none; width:4.8rem; } rect { fill:var(--surface); stroke:var(--line); } rect.valid { fill:var(--fig-line); } rect.chosen { fill:var(--fig-soft); stroke:var(--fig-ink); }
-  figcaption { background:var(--bg); padding:.65rem 1rem; border-top:1px solid var(--line); }
-  @media(max-width:42rem) { .panels { grid-template-columns:1fr; gap:1rem; } .panel+.panel { padding:.75rem 0 0; border:0; border-top:1px solid var(--line); } }
+  .routes { margin:.9rem 0 1.5rem; border:1px solid var(--rule); border-radius:var(--r-lg); background:var(--surface); overflow:hidden; color:var(--ink); font:.85rem/1.45 var(--font-ui); }
+  header,.pipeline,.ruler,.hint,.source-note { padding-inline:clamp(.7rem,2vw,1.35rem); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:.5rem 1rem; flex-wrap:wrap; padding-block:1rem; }
+  header strong { display:block; font:600 1.23rem var(--font-display); }
+  small,.hint { font-size:.74rem; color:var(--soft); }
+  button { cursor:pointer; color:inherit; font:inherit; }
+  .inputs { display:flex; gap:2px; padding:3px; border-radius:.5rem; background:var(--wash); }
+  .inputs button,.method { border:1px solid transparent; background:transparent; border-radius:.35rem; padding:.35rem .5rem; }
+  .inputs [aria-pressed=true] { color:var(--brand); background:var(--surface); border-color:var(--rule); }
+  .axis-window { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
+  .pan-hint { display:none; }
+  .ruler { display:grid; gap:.25rem; }
+  .line { display:grid; grid-template-columns:3.9rem minmax(0,1fr) 2rem; align-items:center; gap:.4rem; }
+  .track { display:grid; grid-template-columns:repeat(var(--bytes),minmax(0,1fr)); align-items:stretch; }
+  .source { text-align:center; } .source b { border-bottom:1px solid var(--rule); border-inline:1px solid var(--line); font:600 1.1rem var(--font-serif); padding:.45rem 0; }
+  .method,.count { text-align:center; font-size:.83rem; } .method { padding:.35rem .1rem; }
+  .active .method { background:var(--brand-wash); color:var(--brand); font-weight:650; }
+  .segment { min-width:0; min-height:2.1rem; margin-inline:1px; padding:.15rem 0; border:1px solid var(--line); border-radius:3px; background:var(--bg); font:.83rem var(--font-code); }
+  .active .segment { border-color:color-mix(in srgb,var(--tone) 55%,var(--surface)); background:color-mix(in srgb,var(--tone) 12%,var(--surface)); }
+  .segment[aria-pressed=true] { border-color:var(--fig-ink); box-shadow:inset 0 0 0 1px var(--fig-ink); }
+  .count { font-family:var(--font-code); } .hint { margin:.6rem 0 1rem; }
+  .pipeline { display:grid; grid-template-columns:1.4fr 1fr 1fr; border-top:1px solid var(--line); padding-block:1rem; gap:1.15rem; background:var(--diagram-bg); }
+  .pipeline section { min-width:0; position:relative; }
+  .pipeline h3 { margin:0 0 .65rem; font:650 .88rem var(--font-ui); }
+  .pipeline section+section:before { content:'→'; position:absolute; left:-1.05rem; top:2.55rem; font-size:.85rem; color:var(--soft); }
+  .ticket,.readout { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; }
+  .ticket b { padding:.15rem .35rem; border-radius:3px; background:color-mix(in srgb,var(--tone) 20%,var(--surface)); }
+  .ticket code,.readout code { font:.78rem var(--font-code); }
+  .measure { display:flex; margin:.5rem 0 .3rem; background:var(--surface); padding-bottom:.95rem; }
+  .bar { position:relative; flex:1; min-width:0; height:3.1rem; border:0; margin:0; padding:0; background:linear-gradient(transparent calc(50% - .5px),var(--fig-line) 0 calc(50% + .5px),transparent 0); }
+  .bar i { position:absolute; left:22%; width:56%; min-height:1px; background:var(--fig-soft); }
+  .bar[aria-pressed=true] i { background:var(--fig-ink); }
+  .bar small { position:absolute; inset:100% 0 auto; font:.66rem var(--font-code); }
+  .readout b { font:.8rem var(--font-code); }
+  .matrix { display:grid; gap:2px; margin:0 0 .3rem; }
+  .matrix button { display:grid; grid-template-columns:1.3rem 1fr; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:3px; padding:2px; font:.76rem/1.5 var(--font-code); }
+  .matrix b { font-weight:500; } .matrix span { color:var(--soft); border-right:1px solid var(--line); }
+  .matrix [aria-pressed=true] { border-color:var(--fig-ink); background:color-mix(in srgb,var(--tone) 15%,var(--surface)); }
+  .matrix .same { border-style:dashed; border-color:var(--fig-soft); }
+  .symbol { display:grid; place-items:center; padding:1rem .25rem; margin:.6rem 0; border-block:1px solid var(--line); font:.95rem var(--font-code); }
+  .attention svg { display:block; width:min(6.2rem,100%); }
+  rect { fill:var(--surface); stroke:var(--line); stroke-width:.55; } rect.valid { fill:var(--fig-line); } rect.chosen { fill:var(--tone); stroke:var(--fig-ink); }
+  .pairs { font-size:.78rem; margin:.3rem 0 0; } .pairs b { font:650 1.15rem var(--font-display); }
+  .source-note { border-top:1px solid var(--line); padding-block:.65rem; color:var(--soft); font-size:.78rem; }
+  summary { cursor:pointer; width:fit-content; color:var(--brand); } .source-note p { margin:.55rem 0; font:inherit; }
+  .flow { display:none; }
+  @media(prefers-reduced-motion:no-preference) {
+    .flow { display:block; position:absolute; left:-.95rem; top:2.78rem; width:.38rem; height:.38rem; border-radius:50%; background:var(--tone); opacity:0; animation:flow var(--dur-3) var(--ease-move); }
+    .second { animation-delay:var(--dur-2); }
+    @keyframes flow { 0% { transform:translateX(-.25rem); opacity:0; } 20% { opacity:1; } 85% { opacity:1; } 100% { transform:translateX(.65rem); opacity:0; } }
+    .bar i { transition:top var(--dur-3) var(--ease-move),height var(--dur-3) var(--ease-move); }
+    rect,.segment { transition:fill var(--dur-2),background-color var(--dur-2); }
+  }
+  @media(max-width:40rem) {
+    .pipeline { grid-template-columns:1fr 1fr; gap:.9rem; }
+    .lookup { grid-column:1/-1; border-bottom:1px solid var(--line); padding-bottom:.7rem; }
+    .pipeline .positions:before { content:none; }
+    .flow.first { display:none; }
+    .line { grid-template-columns:2.6rem minmax(0,1fr) 1.5rem; gap:.1rem; }
+    .ruler { min-width:calc(5.8rem + var(--bytes)*1.5rem); }
+    .segment { margin-inline:.5px; font-size:.72rem; }
+    .method,.source > small:first-child { position:sticky; left:0; z-index:1; background:var(--surface); }
+    .active .method { background:var(--brand-wash); }
+    .pan-hint { display:inline; }
+    .source small,.method { font-size:.7rem; }
+    .measure { max-width:19rem; }
+  }
 </style>
