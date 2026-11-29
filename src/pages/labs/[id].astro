@@ -39,6 +39,7 @@ const formula = katex.renderToString(lab.formula, { displayMode: true });
         <summary>公式与实验假设</summary>
         <div set:html={formula} />
         <p>{lab.scope}</p>
+        <p>核对计算实现 · {lab.source.map(({ file, symbol }, i) => <>{i > 0 && '、'}<a href={'https://github.com/pandengyao/llm-unpacked/blob/main/src/lib/labs/' + file}><code>{symbol}</code></a></>)}</p>
         {lab.id === 'scheduling' && <p><i>P</i> 是该批次里的预填充 token 数，<i>D</i> 是解码请求数。无任务时模拟时钟直接推进到下一个请求到达时刻。</p>}
         {lab.id === 'attention' && <p><i>M</i> 是遮罩，允许的位置为 0，遮掉的位置为负无穷。<i>dₖ</i> 为 Q 和 K 的共同宽度。</p>}
         {lab.id === 'kv-cache' && <p><i>B</i> 为批量，<i>T</i> 为缓存位置数，<i>L</i> 为层数，<i>h</i> 为 KV 头数，<i>d</i> 为每头维度，<i>s</i> 为存一个元素的字节数。</p>}

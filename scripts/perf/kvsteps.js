@@ -1,7 +1,6 @@
 async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const fig = document.querySelector('figure.kv'); fig.scrollIntoView({ block: 'start' }); await sleep(1500);
-  const btns = [...fig.querySelectorAll('.step-btn')];
   const nextB = fig.querySelector('.next-btn');
   const out = {};
   nextB.click(); await sleep(60);

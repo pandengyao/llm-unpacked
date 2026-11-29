@@ -11,12 +11,14 @@ const { prev, next } = neighbors(section, id);
 // 写好完整讲解的页：跨入口列出来，读者可以在它们之间顺着读；模型页不算
 const readyIds = (await getCollection('topics')).map((e: any) => e.id.replace(/^zh\//, ''));
 const isReady = (x?: { id: string }) => section === 'models' || (!!x && readyIds.includes(x.id));
+const previousLabel = section === 'models' ? '上一个' : '上一篇';
+const nextLabel = section === 'models' ? '下一个' : '下一篇';
 const others = readyIds.filter((r) => r !== id && partById[r]);
 ---
 {(prev || next) && (
   <nav class="pn" aria-label="上一个和下一个">
-    {prev ? <a class="pn-a prev" href={`${base}${prev.href}`}><span class="pn-k">← 上一个 · {prev.group}{!isReady(prev) && ' · 简短回答'}</span><span class:list={['pn-t', { soon: !isReady(prev) }]} set:html={rich(prev.label)} /></a> : <span />}
-    {next ? <a class="pn-a next" href={`${base}${next.href}`}><span class="pn-k">{!isReady(next) && '简短回答 · '}{next.group} · 下一个 →</span><span class:list={['pn-t', { soon: !isReady(next) }]} set:html={rich(next.label)} /></a> : <span />}
+    {prev ? <a class="pn-a prev" href={`${base}${prev.href}`}><span class="pn-k">← {previousLabel} · {prev.group}{!isReady(prev) && ' · 简短回答'}</span><span class:list={['pn-t', { soon: !isReady(prev) }]} set:html={rich(prev.label)} /></a> : <span />}
+    {next ? <a class="pn-a next" href={`${base}${next.href}`}><span class="pn-k">{!isReady(next) && '简短回答 · '}{next.group} · {nextLabel} →</span><span class:list={['pn-t', { soon: !isReady(next) }]} set:html={rich(next.label)} /></a> : <span />}
   </nav>
 )}
 {others.length > 0 && (
@@ -26,12 +28,14 @@ const others = readyIds.filter((r) => r !== id && partById[r]);
   </details>
 )}
 <style>
-  .pn { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 3rem; }
-  .pn-a { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: var(--r-md); transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
-  .pn-a:hover { border-color: color-mix(in srgb, var(--ink) 28%, var(--line)); background: var(--surface); }
+  .pn { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-top: 3rem; border-top: 1px solid var(--rule); }
+  .pn-a { display: flex; flex-direction: column; gap: .26rem; padding: .85rem .35rem; border-bottom: 1px solid var(--line); transition: background-color var(--dur-1) var(--ease-out); }
+  .pn-a:is(:hover, :focus-visible) { background: var(--wash); }
+  .pn-a:hover .pn-t { color: var(--brand); }
   .next { text-align: right; }
   .pn-k { font-size: 0.75rem; color: var(--soft); }
   .pn-t { font-size: 0.98rem; font-weight: 600; color: var(--ink); }
+  .pn-k, .pn-t { overflow-wrap: anywhere; }
   .pn-t.soon { font-weight: 500; color: var(--soft); }
   .ready-index { margin-top: var(--space-6); padding-block: var(--space-3); border-block: 1px solid var(--line); }
   .ready-index summary { color: var(--soft); font-size: 0.86rem; font-weight: 600; cursor: pointer; }

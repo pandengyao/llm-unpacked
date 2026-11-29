@@ -7,14 +7,14 @@ import { partById } from '../../data/parts';
 import { rich } from '../../lib/rich';
 
 // small：卡片窄（首页一行 6 张）时，插图里的字按 1.2 倍画，屏幕上不小于 11px
-interface Props { id: string; ready: boolean; note?: string; full?: boolean; variant?: string; generic?: boolean; label?: string; long?: boolean; small?: boolean }
-const { id, ready, note, full = true, variant, generic = false, label, long = false, small = false } = Astro.props;
+interface Props { id: string; ready: boolean; note?: string; full?: boolean; variant?: string; generic?: boolean; label?: string; long?: boolean; small?: boolean; layout?: 'card' | 'index' }
+const { id, ready, note, full = true, variant, generic = false, label, long = false, small = false, layout = 'card' } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const p = partById[id];
 // 借用别的组件卡片时（label），副标题写“最接近的组件”，让读者知道点进去是哪一页
 const sub = label ? (label.startsWith(p.name) ? '是否使用，config 没写明' : `最接近的组件：${p.name}`) : full && p.full && p.full !== p.name ? p.full : '';
 ---
-<a class:list={['card', { soon: !ready }]} href={`${base}${id}/`} id={`part-${id}`}>
+<a class:list={['card', { soon: !ready, 'index-card': layout === 'index' }]} href={`${base}${id}/`} id={`part-${id}`}>
   <span class="thumb"><Thumb id={id} variant={variant} scale={small ? 1.2 : 1} /></span>
   <span class="body">
     <span class="name"><span set:html={rich(label ?? p.name)} /></span>
@@ -49,6 +49,18 @@ const sub = label ? (label.startsWith(p.name) ? '是否使用，config 没写明
   .q { margin-top: 0.3rem; font-size: 0.85rem; color: var(--text); line-height: 1.6; text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
   .q.long { display: block; }
   /* 从参数格跳过来：外圈墨绿亮一下，停一会儿再淡回普通边线，不一直占着视线 */
+  .index-card {
+    display: grid; grid-template-columns: clamp(4.4rem, 7vw, 6.5rem) minmax(0, 1fr);
+    gap: .75rem; align-items: center; min-height: 5.4rem;
+    border: 0; border-radius: var(--r-sm); padding: .6rem .25rem;
+    background: none; transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .index-card:is(:hover, :focus-visible) { background: var(--wash); }
+  .index-card .thumb { border: 0; border-radius: var(--r-sm); background: var(--diagram-bg); }
+  .index-card .thumb :global(svg) { display: block; width: 100%; height: auto; }
+  .index-card .body { padding: 0; }
+  .index-card .full { font-size: .71rem; }
+  .index-card .q { display: block; color: var(--soft); margin-top: .1rem; font-size: .8rem; line-height: 1.5; overflow: visible; }
   .card:target { scroll-margin-top: 0.5rem; animation: target-ring 1.4s var(--ease-out); }
   @keyframes target-ring { 0%, 55% { box-shadow: 0 0 0 2px var(--brand), 0 0 0 6px var(--brand-wash); } 100% { box-shadow: 0 0 0 1px var(--line); } }
 </style>

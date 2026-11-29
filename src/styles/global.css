@@ -72,7 +72,12 @@
   --gutter: clamp(1.1rem, 3.5vw, 3.25rem);
   --topbar: 4rem;
   --header: var(--topbar);
-  --sidebar: 14.75rem;
+  --sidebar: 15.5rem;
+  --side-padding: 1.45rem;
+  --closed-rail: 3.25rem;
+  --knowledge-frame: 94rem;
+  --knowledge-gutter: clamp(1.4rem, 3.1vw, 3.1rem);
+  --knowledge-strip: 2.75rem;
   --toc: 13rem;
   --measure: 44rem;
   --control-min: 2rem;
@@ -186,7 +191,11 @@ code {
 /* 正文分宽窄两种版心，交互画布可以占满阅读栏。 */
 .page { width: 100%; max-width: 75rem; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 5rem; }
 .page.narrow { max-width: 57rem; }
-@media (max-width: 56rem) { .page.narrow { margin-inline: auto; } }
+body.has-sidebar .page { padding-inline: var(--knowledge-gutter); }
+@media (max-width: 64rem) {
+  html:has(body.has-sidebar) { scroll-padding-top: calc(var(--knowledge-strip) + 1rem); }
+  body.has-sidebar .page { margin-inline: auto; padding-inline: var(--gutter); }
+}
 /* 收起侧栏后版心居中 */
 html[data-side='closed'] .page { margin-inline: auto; }
 .page-head { margin-bottom: var(--space-8); }

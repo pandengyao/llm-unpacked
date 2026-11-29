@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 顶栏搜索：在组件和模型里按名称、全称、问题搜索。⌘K 或 / 打开。
+  // 顶栏搜索：按名称、全称、问题搜索组件、模型、实验和路径。⌘K 或 / 打开。
   // 索引很小（几十条），直接在浏览器里过滤，不需要搜索服务。
   // 状态变化：遮罩淡入、面板从上方 6px 落下（dur-2）；关上时更快地淡出（dur-1）。
   // 选中项的底色是一块单独的高亮板，上下键时滑到新的一行（dur-1）；换了搜索词是新的一组结果，高亮直接落在第一行。
@@ -11,7 +11,7 @@
 
   let open = $state(false);
   let query = $state('');
-  const filters = ['全部', '组件', '模型'] as const;
+  const filters = ['全部', '组件', '模型', '实验', '路径'] as const;
   let filter = $state<(typeof filters)[number]>('全部');
   let active = $state(0);
   let input: HTMLInputElement | undefined = $state();
@@ -93,7 +93,7 @@
     // 拼音输入法组字时按 Enter 是上屏，不是选中结果
     if (e.isComposing || e.keyCode === 229) return;
     const typing = e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA'].includes(e.target.tagName);
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || document.documentElement.hasAttribute('data-drawer')) return;
     if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); show(); }
     if (!open) return;
     if (e.key === 'Escape') { e.preventDefault(); hide(); return; }
@@ -119,9 +119,9 @@
 
 <svelte:window onkeydown={onKey} />
 
-<button type="button" class="trigger" onclick={show} aria-label="搜索组件和模型" aria-haspopup="dialog">
+<button type="button" class="trigger" onclick={show} aria-label="搜索组件、模型、实验和路径" aria-haspopup="dialog">
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-  <span>搜索组件、模型……</span>
+  <span>搜索知识与实验……</span>
   <kbd><span class="mac-key">⌘</span><span class="ctrl-key">Ctrl </span>K</kbd>
 </button>
 
@@ -153,7 +153,7 @@
               </a>
             </li>
           {:else}
-            <li class="empty" in:fade={t(1)}>没有找到“{query}”。试试组件或模型的英文缩写，例如 GQA、Qwen。</li>
+            <li class="empty" in:fade={t(1)}>没有找到“{query}”。试试 GQA、缓存或调度，或切换搜索范围。</li>
           {/each}
         </ul>
       </div>
@@ -196,7 +196,7 @@
   .q { font-size: 0.82rem; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .head { padding: 0.55rem 0.75rem 0.25rem; font-size: 0.72rem; font-weight: 600; color: var(--soft); }
   .empty { padding: 1rem; font-size: 0.88rem; color: var(--soft); }
-  .filters { display: flex; gap: 0.35rem; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--line); }
+  .filters { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--line); }
   .filters button { background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--soft); padding: 0.25rem 0.65rem; font: inherit; font-size: 0.84rem; cursor: pointer; }
   .filters button:hover { color: var(--ink); background: var(--wash); }
   .filters button[aria-pressed='true'] { color: var(--brand); background: var(--brand-wash); border-color: var(--brand-line); }

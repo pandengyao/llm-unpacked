@@ -7,6 +7,7 @@ import '../styles/global.css';
 import Icon from '../components/common/Icon.astro';
 import Search from '../components/common/Search.svelte';
 import { gists } from '../data/gists';
+import { rich } from '../lib/rich';
 // 中文别名，只放读者可能用来搜、但名称和全称里都没有的词
 const aliases: Record<string, string> = {
   'kv-cache': '缓存 键值缓存', 'attention-scaling': '根号 缩放 除以根号d √d 缩放因子 sdpa scaled_dot_product_attention', gqa: '分组 分组查询', mqa: '多查询 共用', mha: '多头', mla: '潜在 压缩',
@@ -16,24 +17,29 @@ const aliases: Record<string, string> = {
   'speculative-decoding': '投机 草稿', 'continuous-batching': '批处理 调度', 'gated-deltanet': '线性注意力', kda: '线性注意力',
 };
 import { t } from '../i18n';
+import { labs, labHref } from '../data/labs';
+import { learningPaths } from '../data/learning';
 import { sections, type SectionId } from '../data/nav';
 import { parts } from '../data/parts';
 import { models, familyName } from '../data/models';
 import { getCollection } from 'astro:content';
 
-interface Props { title?: string; description?: string; section?: SectionId | null; toc?: boolean }
-const { title, description, section = null } = Astro.props;
+interface Props { title?: string; description?: string; section?: SectionId | null; toc?: boolean; sidebarLabel?: string }
+const { title, description, section = null, sidebarLabel = title } = Astro.props;
 const s = t('zh');
 const base = import.meta.env.BASE_URL;
 const hasSidebar = Astro.slots.has('sidebar');
 // 页面可以明确说有没有目录：条件渲染的 slot 在 slots.has 里仍然算“有”，占位页会多留一栏空白
 const hasToc = Astro.props.toc ?? Astro.slots.has('toc');
 
-// 搜索索引：组件和模型，构建时生成
+const inLabs = Astro.url.pathname.startsWith(base + 'labs/');
+// 搜索索引在构建时从各入口的内容数据生成。
 const readyIds = new Set((await getCollection('topics')).map((e: any) => e.id.replace(/^zh\//, '')));
 const searchIndex = [
   // 搜索也查简短回答和中文别名：读者常用“缓存”“根号”“分组”这类词找，不一定知道英文名
   ...parts.map((p) => ({ title: p.name, sub: p.full ?? '', q: p.question, extra: `${gists[p.id] ?? ''} ${aliases[p.id] ?? ''}`, href: `${base}${p.id}/`, kind: '组件', ready: readyIds.has(p.id) })),
+  ...labs.map((lab) => ({ title: lab.title, sub: '交互实验室', q: lab.question, extra: lab.goal, href: labHref(base, lab.id), kind: '实验' })),
+  ...learningPaths.map((path) => ({ title: path.title, sub: '学习路径', q: path.goal, extra: path.outcome, href: base + 'paths/' + path.id + '/', kind: '路径' })),
   ...models.map((m) => ({ title: m.name, sub: familyName[m.family], q: m.highlight, extra: '', href: `${base}models/${m.id}/`, kind: '模型' })),
 ];
 ---
@@ -65,11 +71,6 @@ const searchIndex = [
     <a class="skip-link" href="#main-content">跳到正文</a>
     <header class="header" style="view-transition-name: site-header">
       <div class="topbar">
-        {hasSidebar ? (
-          <button type="button" class="tool side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="收起目录" title="收起目录（[）">
-            <Icon name="PanelLeftClose" size={17} class="when-open" /><Icon name="PanelLeftOpen" size={17} class="when-closed" />
-          </button>
-        ) : null}
         <a class="logo" href={base} aria-label="LLM Unpacked 首页">
           <svg class="mark" width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
             <rect width="30" height="30" rx="7" fill="var(--brand)" />
@@ -83,6 +84,7 @@ const searchIndex = [
           {sections.map((sec) => (
             <a href={`${base}${sec.href}`} aria-current={section === sec.id ? 'page' : undefined}>{sec.label}{section === sec.id && <span class="tab-line" style="view-transition-name: tab-line" aria-hidden="true"></span>}</a>
           ))}
+          <a href={base + 'labs/'} aria-current={inLabs ? 'location' : undefined}>实验室{inLabs && <span class="tab-line" style="view-transition-name: tab-line" aria-hidden="true"></span>}</a>
         </nav>
         <div class="search-slot">
           <Search client:load items={searchIndex} />
@@ -99,15 +101,32 @@ const searchIndex = [
       </div>
     </header>
 
+    {hasSidebar && (
+      <div class="knowledge-strip">
+        <button type="button" class="side-toggle mobile-toggle" id="knowledge-toggle" aria-controls="sidebar" aria-expanded="false" aria-haspopup="dialog">
+          <Icon name="List" size={17} /><span>知识目录</span>
+        </button>
+        <span class="knowledge-location" set:html={rich(sidebarLabel ?? '')} />
+      </div>
+    )}
+
     <div class="shell">
       {hasSidebar && (
-        <aside class="sidebar" id="sidebar" aria-label="目录" style="view-transition-name: site-side">
-          <div class="side-inner" tabindex="-1"><slot name="sidebar" /></div>
-          <div class="resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整目录宽度，双击恢复默认" title="拖动调整宽度，双击恢复默认" tabindex="0"></div>
-        </aside>
+        <>
+          <button type="button" class="tool side-toggle rail-toggle" id="side-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="收起知识目录">
+            <Icon name="PanelLeftClose" size={16} class="when-open" /><Icon name="PanelLeftOpen" size={16} class="when-closed" />
+          </button>
+          <aside class="sidebar" id="sidebar" aria-labelledby="sidebar-title" style="view-transition-name: site-side">
+            <div class="side-head">
+              <h2 id="sidebar-title">知识目录</h2>
+              <button class="tool drawer-close" id="drawer-close" type="button" aria-label="关闭知识目录"><Icon name="X" size={19} /></button>
+            </div>
+            <div class="side-inner" tabindex="-1"><slot name="sidebar" /></div>
+            <div class="resizer" role="separator" aria-controls="sidebar" aria-valuemin="200" aria-valuemax="420" aria-orientation="vertical" aria-label="调整知识目录宽度" title="拖动调整宽度，双击恢复默认" tabindex="0"></div>
+          </aside>
+          <button class="side-scrim" type="button" tabindex="-1" aria-label="关闭目录"></button>
+        </>
       )}
-
-      {hasSidebar && <button class="side-scrim" type="button" tabindex="-1" aria-label="关闭目录"></button>}
       <div class="content" id="main-content" tabindex="-1"><slot /></div>
       {hasToc && <aside class="toc" aria-label="本页目录"><slot name="toc" /></aside>}
     </div>
@@ -121,21 +140,34 @@ const searchIndex = [
       (() => {
         const root = document.documentElement;
         const btn = document.getElementById('side-toggle');
+        const mobile = document.getElementById('knowledge-toggle');
+        const close = document.getElementById('drawer-close');
         const side = document.getElementById('sidebar');
-        if (!btn || !side) return;
-        const compact = matchMedia('(max-width: 56rem)');
+        if (!btn || !side || !mobile || !close) return;
+        const compact = matchMedia('(max-width: 64rem)');
         const scrim = document.querySelector('.side-scrim');
         const box = side.querySelector('.side-inner');
-        const behindDrawer = [document.querySelector('.content'), document.querySelector('.footer')];
-        const expanded = () => compact.matches ? root.hasAttribute('data-drawer') : root.dataset.side !== 'closed';
+        const shell = side.closest('.shell');
+        const behindDrawer = document.querySelectorAll('.header, .content, .footer, .knowledge-strip, .skip-link');
+        const drawerOpen = () => compact.matches && root.hasAttribute('data-drawer');
+        const expanded = () => compact.matches ? drawerOpen() : root.dataset.side !== 'closed';
         const sync = () => {
-          const closed = !expanded();
-          btn.setAttribute('aria-label', closed ? '展开目录' : '收起目录');
-          btn.title = closed ? '展开目录（[）' : '收起目录（[）';
-          btn.setAttribute('aria-expanded', String(!closed));
-          side.inert = closed;
-          behindDrawer.forEach((el) => { if (el) el.inert = compact.matches && !closed; });
-          if (scrim) scrim.disabled = !compact.matches || closed;
+          const modal = drawerOpen();
+          const visible = expanded();
+          btn.setAttribute('aria-label', visible ? '收起知识目录' : '展开知识目录');
+          btn.title = visible ? '收起知识目录（[）' : '展开知识目录（[）';
+          btn.setAttribute('aria-expanded', String(visible && !compact.matches));
+          mobile.setAttribute('aria-expanded', String(modal));
+          side.inert = !visible;
+          if (modal) {
+            side.setAttribute('role', 'dialog');
+            side.setAttribute('aria-modal', 'true');
+          } else {
+            side.removeAttribute('role');
+            side.removeAttribute('aria-modal');
+          }
+          behindDrawer.forEach((el) => { el.inert = modal; });
+          if (scrim) scrim.disabled = !modal;
         };
         // 收起和展开：网格列宽一步到位（不逐帧重排长页面），再用 transform 把内容和页脚从旧位置滑到新位置（FLIP），
         // 侧栏同时滑出或滑入。动画中再按一次：先量出每个元素此刻在屏幕上的位置，从那里接着往回走，不跳
@@ -151,9 +183,9 @@ const searchIndex = [
             const open = root.toggleAttribute('data-drawer');
             sync();
             if (open) {
-              box.focus({ preventScroll: true });
+              close.focus({ preventScroll: true });
               showCurrent();
-            } else btn.focus();
+            } else mobile.focus({ preventScroll: true });
             return;
           }
           const closing = root.dataset.side !== 'closed';
@@ -161,12 +193,13 @@ const searchIndex = [
           const before = els.map((e) => e.getBoundingClientRect().left);
           // 侧栏此刻在哪：动画进行中按真实位置，否则展开时从完全藏起的位置开始
           const busy = anims.some((a) => a.playState === 'running');
-          const sideLeft = busy ? side.getBoundingClientRect().left : closing ? 0 : -side.getBoundingClientRect().width;
+          const sideLeft = busy ? side.getBoundingClientRect().left - shell.getBoundingClientRect().left : closing ? 0 : -side.getBoundingClientRect().width;
           const sideOpacity = busy ? +getComputedStyle(side).opacity : closing ? 1 : 0;
           anims.forEach((a) => a.cancel()); anims = [];
           if (closing) root.dataset.side = 'closed'; else delete root.dataset.side;
           localStorage.setItem('llmu-side-closed', closing ? '1' : '0');
           sync(); fitToc();
+          if (!closing) showCurrent();
           if (!motion()) return;
           const opts = { duration: ms('--dur-3'), easing: css('--ease-move') };
           els.forEach((e, i) => {
@@ -180,6 +213,8 @@ const searchIndex = [
             : [{ transform: `translateX(${start}px)`, opacity: sideOpacity }, { transform: 'none', opacity: 1 }], opts));
         };
         btn.addEventListener('click', toggle);
+        mobile.addEventListener('click', toggle);
+        close.addEventListener('click', toggle);
         // 当前项不在侧栏可见范围里时，把它滚到中间（深层页面打开时找得到自己在哪）
         const cur = side.querySelector('[aria-current="page"]');
         function showCurrent() {
@@ -189,28 +224,32 @@ const searchIndex = [
         }
         scrim?.addEventListener('click', toggle);
         compact.addEventListener('change', () => {
+          const hadFocus = side.contains(document.activeElement);
+          anims.forEach((animation) => animation.cancel());
+          anims = [];
           root.removeAttribute('data-drawer');
           sync();
+          if (hadFocus) (compact.matches ? mobile : btn).focus({ preventScroll: true });
           if (!compact.matches && expanded()) showCurrent();
         });
         if (!compact.matches && expanded()) showCurrent();
         document.addEventListener('keydown', (e) => {
-          if (e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
-          if (compact.matches && expanded()) {
-            if (e.key === 'Escape') { toggle(); return; }
+          if (e.defaultPrevented || document.querySelector('[aria-modal="true"]:not(#sidebar)')) return;
+          if (drawerOpen()) {
+            if (e.key === 'Escape') { e.preventDefault(); toggle(); return; }
             if (e.key === 'Tab') {
-              const items = [btn, ...side.querySelectorAll('a[href], summary:not([tabindex="-1"])')]
-                .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
-              const current = items.indexOf(document.activeElement);
-              const direction = e.shiftKey ? -1 : 1;
-              const next = current < 0 ? (e.shiftKey ? 0 : 1) : (current + direction + items.length) % items.length;
-              e.preventDefault();
-              items[next]?.focus();
+              const items = [close, ...side.querySelectorAll('nav a[href], nav summary')].filter((el) => {
+                const parent = el.matches('summary') ? el.parentElement.parentElement : el.parentElement;
+                return !parent.closest('details:not([open])');
+              });
+              const last = items.at(-1);
+              if (e.shiftKey && document.activeElement === close) { e.preventDefault(); last.focus(); }
+              else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); close.focus(); }
               return;
             }
           }
           if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey && !/input|textarea|select/i.test(document.activeElement?.tagName || '') && !document.activeElement?.isContentEditable) {
-            if (expanded() && side.contains(document.activeElement)) btn.focus();
+            if (!compact.matches && expanded() && side.contains(document.activeElement)) btn.focus();
             toggle();
           }
         });
@@ -219,15 +258,21 @@ const searchIndex = [
         const toc = document.querySelector('.toc');
         const fitToc = () => {
           if (!toc) return;
-          const sideW = root.dataset.side === 'closed' ? 0 : side.getBoundingClientRect().width;
           const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+          const sideW = root.dataset.side === 'closed' ? parseFloat(css('--closed-rail')) * rem : side.getBoundingClientRect().width;
           const tocW = parseFloat(css('--toc')) * rem || 200;
-          root.classList.toggle('toc-off', innerWidth - sideW - tocW < 49 * rem);
+          root.classList.toggle('toc-off', compact.matches || shell.clientWidth - sideW - tocW < 47 * rem);
         };
         fitToc(); addEventListener('resize', fitToc);
         // 拖动右边缘调宽度：200～420px，跟手（不缓动），每帧最多更新一次，松手才存；双击恢复默认（dur-3 滑过去）；
         // 键盘左右键每次 16px
         const rz = side.querySelector('.resizer');
+        new ResizeObserver(() => {
+          if (compact.matches) return;
+          const width = String(Math.round(side.getBoundingClientRect().width));
+          rz.setAttribute('aria-valuenow', width);
+          rz.setAttribute('aria-valuetext', width + ' 像素');
+        }).observe(side);
         const clamp = (w) => Math.max(200, Math.min(420, Math.round(w)));
         // 改宽度和判断右边目录要不要让位放在同一帧里，不会先挤窄正文、松手时再跳
         const apply = (w) => { root.style.setProperty('--sidebar', clamp(w) + 'px'); fitToc(); };
@@ -301,7 +346,7 @@ const searchIndex = [
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
-  /* 顶栏只有一行：收起按钮、logo、三个入口、搜索、工具 */
+  /* 全局入口与知识目录使用独立的布局。 */
   .topbar {
     height: var(--topbar);
     max-width: 100rem; margin-inline: auto; padding: 0 var(--gutter);
@@ -310,7 +355,6 @@ const searchIndex = [
     align-items: center;
     gap: 0.5rem 1rem;
   }
-  :global(.has-sidebar) .topbar { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
   .skip-link { position: fixed; top: 0.55rem; left: 0.75rem; z-index: 50; background: var(--surface); color: var(--brand); padding: 0.5rem 0.75rem; transform: translateY(-150%); }
   .skip-link:focus { transform: none; }
   .side-scrim { display: none; }
@@ -338,47 +382,40 @@ const searchIndex = [
   .tabbar a:hover { color: var(--ink); }
   /* 当前入口：不加粗（加粗会让三个标签左右挪动），只换字色和底线 */
   .tabbar a { position: relative; }
-  .tabbar a[aria-current='page'] { color: var(--ink); }
+  .tabbar a[aria-current] { color: var(--ink); }
   /* 当前入口的下划线：单独一个元素，换入口时在页面切换里从旧标签滑到新标签 */
   .tab-line { position: absolute; left: 0.7rem; right: 0.7rem; bottom: 0; height: 2px; border-radius: 1px; background: var(--brand); }
 
   .shell { display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - var(--header)); }
-  :global(body.has-sidebar) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
-  :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--toc); }
-
-  .sidebar {
-    position: sticky;
-    top: var(--header);
-    height: calc(100dvh - var(--header));
-    border-right: 1px solid var(--line);
-    background: var(--side-bg);
-    will-change: transform;
+  :global(body.has-sidebar) .shell {
+    max-width: var(--knowledge-frame); margin-inline: auto;
+    grid-template-columns: var(--sidebar) minmax(0, 1fr);
   }
-  .side-inner { height: 100%; overflow-y: auto; padding: var(--space-6) var(--space-3) var(--space-12); scrollbar-width: thin; outline-offset: -3px; }
-  /* 拖动条：贴在侧栏右边线上，悬停时显出来 */
+  :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--toc); }
+  .sidebar {
+    grid-area: 1 / 1; position: sticky; top: var(--header);
+    height: calc(100dvh - var(--header)); display: flex; flex-direction: column;
+    border-inline-end: 1px solid var(--line); background: var(--bg);
+  }
+  .side-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding: var(--space-8) var(--side-padding) var(--space-2); }
+  .side-head h2 { margin: 0; font-size: 0.77rem; font-weight: 650; color: var(--soft); }
+  .side-inner { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2) var(--side-padding) var(--space-8); scrollbar-width: thin; outline-offset: -3px; }
+  .rail-toggle { grid-area: 1 / 1; position: sticky; top: calc(var(--header) + 1.5rem); align-self: start; justify-self: end; margin: 1.5rem 0.85rem 0 0; z-index: 6; }
+  .rail-toggle :global(.when-closed), .drawer-close, .knowledge-strip { display: none; }
   .resizer { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 5; }
   .resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background-color var(--dur-2) var(--ease-out); }
   .resizer:hover::after, .resizer:focus-visible::after, :global(html.resizing) .resizer::after { background: var(--brand-line); }
   :global(html.resizing) { cursor: col-resize; user-select: none; }
-  /* 收起按钮在顶栏最左边，位置固定，收起和展开都在同一个地方 */
-  .side-toggle :global(.when-closed) { display: none; }
-  :global(html[data-side='closed']) .side-toggle :global(.when-open) { display: none; }
-  :global(html[data-side='closed']) .side-toggle :global(.when-closed) { display: inline-flex; }
-  /* 收起以后按钮一直带底色：这是展开目录的唯一入口，要让人看得见 */
-  :global(html[data-side='closed']) .side-toggle { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-  /* 收起时侧栏保持原来的宽度（落在 0 宽的列里、向右溢出），只是看不见：滑出的动画才有东西可滑 */
+  :global(html[data-side='closed']) .rail-toggle :global(.when-open) { display: none; }
+  :global(html[data-side='closed']) .rail-toggle :global(.when-closed) { display: inline-flex; }
+  :global(html[data-side='closed']) .rail-toggle { justify-self: center; margin-inline-end: 0; background: var(--wash); color: var(--ink); }
   :global(html[data-side='closed']) .sidebar { visibility: hidden; pointer-events: none; width: var(--sidebar); }
-  :global(html[data-side='closed']) body.has-sidebar .shell { grid-template-columns: 0 minmax(0, 1fr); }
-  :global(html[data-side='closed']) body.has-sidebar.has-toc .shell { grid-template-columns: 0 minmax(0, 1fr) var(--toc); }
-  :global(html[data-side='closed']) body.has-sidebar .footer { padding-left: 3rem; }
-  /* 列宽不做 transition：长页面逐帧重排会掉帧。收起、展开的动画在脚本里用 transform 做 */
+  :global(html[data-side='closed']) :global(body.has-sidebar) .shell { grid-template-columns: var(--closed-rail) minmax(0, 1fr); }
+  :global(html[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--closed-rail) minmax(0, 1fr) var(--toc); }
   .content { min-width: 0; background-color: var(--bg); }
   .toc {
-    position: sticky;
-    top: var(--header);
-    height: calc(100dvh - var(--header));
-    overflow-y: auto;
-    padding: clamp(2rem, 4vw, 3.5rem) 1.35rem 3rem 0.75rem;
+    position: sticky; top: var(--header); height: calc(100dvh - var(--header));
+    overflow-y: auto; padding: clamp(2rem, 3.85vw, 3.5rem) 1.35rem 3rem 0.65rem;
   }
 
   .footer {
@@ -390,53 +427,62 @@ const searchIndex = [
     font-size: 0.82rem;
     color: var(--soft);
   }
-  :global(body.has-sidebar) .footer { padding-left: calc(var(--sidebar) + 3rem); }
+  :global(body.has-sidebar) .footer {
+    max-width: var(--knowledge-frame); margin-inline: auto;
+    padding-inline-start: calc(var(--sidebar) + var(--knowledge-gutter));
+  }
+  :global(html[data-side='closed']) :global(body.has-sidebar) .footer { padding-inline-start: calc(var(--closed-rail) + var(--knowledge-gutter)); }
   .footer p { margin: 0; display: flex; flex-wrap: wrap; gap: 0.35rem var(--space-4); }
   .footer strong { font-family: var(--font-display); color: var(--ink); }
   .footer a:hover { text-decoration: underline; }
   .footer a { color: var(--ink); white-space: nowrap; }
 
   :global(html.toc-off) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
-  :global(html.toc-off[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: 0 minmax(0, 1fr); }
+  :global(html.toc-off[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--closed-rail) minmax(0, 1fr); }
   :global(html.toc-off) .toc { display: none; }
-  @media (max-width: 75rem) {
-    :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
-    :global(html[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: 0 minmax(0, 1fr); }
-    .toc { display: none; }
-  }
-  @media (max-width: 56rem) {
+  @media (max-width: 64rem) {
     :global(html[data-drawer]) { overflow: hidden; }
-    .topbar, :global(.has-sidebar) .topbar { gap: var(--space-2); }
+    :global(body.has-sidebar) .header { position: static; }
+    .knowledge-strip {
+      position: sticky; top: 0; z-index: 21; display: flex; align-items: center;
+      gap: 0.85rem; height: var(--knowledge-strip); padding-inline: var(--gutter);
+      border-bottom: 1px solid var(--line); background: var(--bg);
+    }
+    .mobile-toggle {
+      display: inline-flex; align-items: center; gap: .5rem; flex-shrink: 0;
+      min-height: 2.5rem; padding: 0; color: var(--brand); background: none;
+      border: 0; cursor: pointer; font: 650 .86rem var(--font-ui);
+    }
+    .knowledge-location { min-width: 0; padding-inline-start: 0.85rem; border-inline-start: 1px solid var(--line); color: var(--soft); font-size: .83rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     :global(html) :global(body.has-sidebar) .shell,
     :global(html) :global(body.has-sidebar.has-toc) .shell,
     :global(html.toc-off) :global(body.has-sidebar.has-toc) .shell,
     :global(html[data-side='closed']) :global(body.has-sidebar) .shell,
     :global(html[data-side='closed']) :global(body.has-sidebar.has-toc) .shell,
     :global(html.toc-off[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: minmax(0, 1fr); }
+    .rail-toggle, .resizer, .toc { display: none; }
     .sidebar, :global(html[data-side='closed']) .sidebar {
-      position: fixed; z-index: 19; left: 0; width: min(21rem, 88vw); visibility: hidden; pointer-events: none;
-      transform: translateX(-100%);
+      position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(23rem, 88vw); height: 100dvh;
+      visibility: hidden; pointer-events: none; transform: translateX(-100%);
+      background: var(--surface);
       transition: transform var(--dur-3) var(--ease-move), visibility var(--dur-3);
     }
     :global(html[data-drawer]) .sidebar { visibility: visible; pointer-events: auto; transform: none; }
+    .side-head { padding: var(--space-4) var(--side-padding) var(--space-3); border-bottom: 1px solid var(--line); }
+    .side-head h2 { color: var(--ink); font-size: 1rem; }
+    .drawer-close { display: grid; width: 2.75rem; height: 2.75rem; margin-inline-end: -.5rem; }
+    .side-inner { padding-top: var(--space-3); }
     .side-scrim {
-      display: block; position: fixed; inset: var(--header) 0 0; z-index: 18; padding: 0; border: 0;
-      background: rgb(10 19 16 / 42%); opacity: 0; visibility: hidden;
+      display: block; position: fixed; inset: 0; z-index: 39; padding: 0; border: 0;
+      background: rgb(10 19 16 / 40%); opacity: 0; visibility: hidden;
       transition: opacity var(--dur-2) var(--ease-out), visibility var(--dur-2);
     }
     :global(html[data-drawer]) .side-scrim { visibility: visible; opacity: 1; }
-    :global(html[data-drawer]) .side-toggle { background: var(--brand-wash); color: var(--brand); }
-    :global(html:not([data-drawer])) .side-toggle :global(.when-open),
-    :global(html[data-drawer]) .side-toggle :global(.when-closed) { display: none; }
-    :global(html:not([data-drawer])) .side-toggle :global(.when-closed),
-    :global(html[data-drawer]) .side-toggle :global(.when-open) { display: inline-flex; }
-    .resizer { display: none; }
-    :global(body.has-sidebar) .footer, :global(html[data-side='closed']) :global(body.has-sidebar) .footer { padding-left: var(--gutter); }
+    :global(body.has-sidebar) .footer, :global(html[data-side='closed']) :global(body.has-sidebar) .footer { padding-inline-start: var(--gutter); }
   }
   @media (max-width: 23rem) { .tools > a { display: none; } }
   @media (max-width: 46rem) {
-    .topbar, :global(.has-sidebar) .topbar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: var(--topbar) 2.5rem; gap: 0 var(--space-2); height: var(--header); }
-    :global(.has-sidebar) .topbar { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+    .topbar { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: var(--topbar) 2.5rem; gap: 0 var(--space-2); height: var(--header); }
     .tabbar { grid-row: 2; grid-column: 1 / -1; margin-left: 0; gap: var(--space-4); }
     .tabbar a { padding: 0 0.2rem; }
     .tab-line { inset-inline: 0; }

@@ -17,6 +17,7 @@ import { essence, views } from '../data/essence';
 import { experiments, experimentAnchor, type ExperimentId } from '../data/experiments';
 import TopicEvidence from '../components/common/TopicEvidence.astro';
 import Connection from '../components/learning/Connection.astro';
+import { labs, labHref } from '../data/labs';
 import { connectionIds, learningPaths } from '../data/learning';
 
 const { entry, partId, headings = [] } = Astro.props;
@@ -38,13 +39,14 @@ const usedBy = models.filter((m) => [...m.attention.parts, ...m.ffn.parts, ...m.
 const usedNote = (m: any) => partNote(m, partId, (layerPatterns as Record<string, string[]>)[m.id] ?? []);
 const firstExperiment = entry && (Object.keys(experiments) as ExperimentId[]).find((id) => experiments[id].topic === partId);
 const connection = connectionIds.find((id) => id === partId);
+const relatedLabs = labs.filter((lab) => lab.related.some(({ topic }) => topic === partId));
 const paths = learningPaths.filter((path) => path.steps.some((step) => 'topic' in step && step.topic === partId));
 const toc = headings.filter((h: any) => h.depth === 2);
 ---
-<Base title={title} description={question} section={section} toc={!!entry && toc.length > 0}>
+<Base title={title} description={question} section={section} toc={!!entry && toc.length > 0} sidebarLabel={part.name}>
   <Sidebar slot="sidebar" section={section} current={partId} />
   {entry && toc.length > 0 && (
-    <nav slot="toc" class="toc" aria-label="本页内容">
+    <nav slot="toc" class="toc" data-article-outline aria-label="本页内容">
       <p class="toc-title">本页内容</p>
       <ol>
         <li class="toc-bar" aria-hidden="true"></li>
@@ -54,13 +56,13 @@ const toc = headings.filter((h: any) => h.depth === 2);
     </nav>
   )}
 
-  <main class="page narrow">
+  <main class="page narrow knowledge-article">
     <header class="page-head">
-      <p class="eyebrow"><a href={`${base}${sec.href}`}>{sec.label}</a>{group && group.title !== title && <><span class="sep">/</span><a href={`${base}${sec.href}#${group.id}`}>{group.title}</a></>}</p>
+      <nav class="eyebrow" aria-label="知识路径"><a href={base + sec.href}>{sec.label}</a>{group && group.title !== title && <><span class="sep" aria-hidden="true">/</span><a href={base + sec.href + '#' + group.id}>{group.title}</a></>}</nav>
       <h1 set:html={rich(title)} />
       {subtitle && <p class="full-name">{subtitle}</p>}
       <p class="lead" set:html={rich(question)} />
-      {firstExperiment && <a class="experiment-jump" href={`#${experimentAnchor(firstExperiment)}`}>直接做实验</a>}
+      {firstExperiment && <a class="experiment-jump" href={`#${experimentAnchor(firstExperiment)}`}>直接做实验 <span aria-hidden="true">↓</span></a>}
       {pre.length > 0 && (
         <p class="pre">先看：{pre.map((p: any, i: number) => (<>{i > 0 && '、'}<a href={`${base}${p.id.replace(/^zh\//, '')}/`}>{p.data.title}</a></>))}</p>
       )}
@@ -83,7 +85,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
     {entry && toc.length > 0 && (
       <details class="inline-toc">
         <summary>本页内容</summary>
-        <nav aria-label="本页内容">
+        <nav data-article-outline aria-label="本页内容">
           <ol>
             {toc.map((h: any) => <li><a href={`#${h.slug}`} set:html={rich(h.text)} /></li>)}
             <li><a href="#takeaway">一句话总结</a></li>
@@ -126,6 +128,10 @@ const toc = headings.filter((h: any) => h.depth === 2);
       </section>
     )}
 
+    {relatedLabs.length > 0 && <nav class="path-links" aria-label="相关实验室">
+      <span>用实验验证</span>
+      {relatedLabs.map((lab) => <a href={labHref(base, lab.id)}>{lab.title}</a>)}
+    </nav>}
     {connection && <Connection id={connection} />}
     <RelatedTopics part={part} ready={readyIds} />
     {d && <TopicEvidence id={partId} />}
@@ -144,61 +150,79 @@ const toc = headings.filter((h: any) => h.depth === 2);
   const article = document.querySelector<HTMLElement>('.prose.body');
   if (article) enhanceArticle(article);
 
-  // 本页目录：当前小节 = 最后一个顶边已经滚过顶栏下方的 h2。
-  // 还没到第一个小节时不高亮；滚到页底时高亮最后一个。点目录后立即高亮，滚动停下前不被覆盖；
-  // 读者自己用滚轮、触摸或按键打断时立刻解除。
-  // 高亮是一条单独的竖线，滑到新的一项并变成它的高度（dur-2，移动曲线）；快速滚过几节时只追最后一个，不排队
-  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>('nav.toc a[href^="#"]')].map((a) => [decodeURIComponent(a.getAttribute('href')!.slice(1)), a]));
-  // 目标按文档顺序：小节标题和最后的“一句话总结”
-  const targets = ([...links.keys()].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[]).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+  // 右栏和页内目录共享同一个当前章节。点击目录时优先标记目标，滚动停稳后再恢复跟踪。
+  const links = new Map<string, HTMLAnchorElement[]>();
+  document.querySelectorAll<HTMLAnchorElement>('[data-article-outline] a[href^="#"]').forEach((link) => {
+    const id = decodeURIComponent(link.hash.slice(1));
+    links.set(id, [...(links.get(id) ?? []), link]);
+  });
+  const targets = [...links.keys()].map((id) => document.getElementById(id)).filter((node): node is HTMLElement => !!node);
   const bar = document.querySelector<HTMLElement>('nav.toc .toc-bar');
   let locked = false, ticking = false, idle = 0;
-  const headerH = () => document.querySelector('.header')?.getBoundingClientRect().height ?? 56;
   const mark = (id: string | null) => {
-    let cur: HTMLAnchorElement | undefined;
-    links.forEach((a, k) => { if (k === id) { a.setAttribute('aria-current', 'true'); cur = a; } else a.removeAttribute('aria-current'); });
+    let visible: HTMLAnchorElement | undefined;
+    links.forEach((rows, key) => rows.forEach((link) => {
+      if (id === key) {
+        link.setAttribute('aria-current', 'location');
+        if (link.closest('nav.toc')) visible = link;
+      } else link.removeAttribute('aria-current');
+    }));
     if (!bar) return;
-    if (!cur) { bar.style.opacity = '0'; return; }
+    if (!visible || visible.offsetHeight === 0) { bar.style.opacity = '0'; return; }
     const first = bar.style.opacity !== '1';
     if (first) bar.classList.add('jump');
-    bar.style.transform = `translateY(${cur.offsetTop}px)`; bar.style.height = cur.offsetHeight + 'px'; bar.style.opacity = '1';
+    bar.style.transform = 'translateY(' + visible.offsetTop + 'px)';
+    bar.style.height = visible.offsetHeight + 'px';
+    bar.style.opacity = '1';
     if (first) requestAnimationFrame(() => bar.classList.remove('jump'));
   };
   const update = () => {
     ticking = false;
     if (locked) return;
-    const line = headerH() + 24;
-    let cur: string | null = null;
-    for (const t of targets) if (t.getBoundingClientRect().top <= line) cur = t.id;
-    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && targets.length) cur = targets[targets.length - 1].id;
-    mark(cur);
+    const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 4;
+    let id: string | null = null;
+    for (const target of targets) if (target.getBoundingClientRect().top <= line) id = target.id;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && targets.length) id = targets[targets.length - 1].id;
+    mark(id);
   };
+  const unlock = () => { locked = false; clearTimeout(idle); update(); };
   addEventListener('scroll', () => {
-    // 点目录引起的平滑滚动：停下 120ms 以后才解除锁定
-    if (locked) { clearTimeout(idle); idle = window.setTimeout(() => { locked = false; update(); }, 120); return; }
+    if (locked) { clearTimeout(idle); idle = window.setTimeout(unlock, 120); return; }
     if (!ticking) { ticking = true; requestAnimationFrame(update); }
   }, { passive: true });
-  const unlock = () => { if (locked) { locked = false; clearTimeout(idle); update(); } };
-  addEventListener('wheel', unlock, { passive: true }); addEventListener('touchstart', unlock, { passive: true }); addEventListener('keydown', unlock);
-  links.forEach((a, id) => a.addEventListener('click', () => { mark(id); locked = true; clearTimeout(idle); idle = window.setTimeout(() => { locked = false; }, 1200); }));
+  addEventListener('resize', update);
+  for (const event of ['wheel', 'touchstart', 'keydown']) addEventListener(event, () => { if (locked) unlock(); }, { passive: true });
+  links.forEach((rows, id) => rows.forEach((link) => link.addEventListener('click', () => {
+    mark(id);
+    locked = true;
+    clearTimeout(idle);
+    idle = window.setTimeout(unlock, 1200);
+  })));
   update();
 </script>
 <style>
-  .page { min-height: 100%; }
+  .knowledge-article { min-height: 100%; --measure: 43rem; }
+  .knowledge-article .page-head { margin-bottom: var(--space-6); }
+  .knowledge-article .page-head h1 { max-width: var(--measure); font-size: clamp(2.05rem, 3.2vw, 2.9rem); }
+  .knowledge-article .lead { max-width: var(--measure); line-height: 1.75; }
+  .page :global(.prose > .code-frame) { margin-block: var(--space-6) var(--space-8); }
+  .page :global(.prose > .katex-display) { margin-block: var(--space-4) var(--space-6); }
   .page :global(.prose) { max-width: none; }
   .page :global(.prose > p), .page :global(.prose > h2), .page :global(.prose > h3), .page :global(.prose > blockquote), .page :global(.prose > ul), .page :global(.prose > ol) { max-width: var(--measure); }
   .full-name { margin: -0.2rem 0 0.95rem; font-family: var(--font-display); font-size: 1.02rem; color: var(--soft); }
-  .inline-toc { display: none; margin: 0 0 var(--space-8); padding-block: var(--space-3); border-block: 1px solid var(--line); }
-  .inline-toc summary { color: var(--ink); font-weight: 600; cursor: pointer; }
+  .inline-toc { display: none; margin: 0 0 var(--space-8); padding-block: var(--space-2); border-block: 1px solid var(--line); }
+  .inline-toc summary { color: var(--ink); font-weight: 600; font-size: .9rem; cursor: pointer; padding-block: .26rem; }
   .inline-toc ol { list-style: none; display: grid; gap: var(--space-1) var(--space-6); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--space-3) 0 0; padding: 0; }
   .inline-toc a { display: block; padding: 0.22rem 0; font-size: 0.88rem; color: var(--soft); }
-  .inline-toc a:hover { color: var(--brand); }
+  .inline-toc a:is(:hover, :focus-visible, [aria-current]) { color: var(--brand); }
+  .inline-toc [aria-current] { font-weight: 650; }
   :global(html.toc-off) .inline-toc { display: block; }
-  @media (max-width: 75rem) { .inline-toc { display: block; } }
+  @media (max-width: 64rem) { .inline-toc { display: block; } }
   .pre { font-size: 0.86rem; color: var(--soft); margin: 1rem 0 0; }
   .pre a { color: var(--brand); }
   .experiment-jump { display: inline-block; margin-top: var(--space-3); color: var(--brand); font-size: 0.88rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--brand-line); text-underline-offset: 0.25em; }
   .experiment-jump:hover { text-decoration-color: var(--brand); }
+  .experiment-jump span { margin-inline-start: .24rem; }
 
   .pending { display: grid; grid-template-columns: 17rem 1fr; gap: 2rem; align-items: center; padding: 1.75rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
   .p-thumb { display: block; padding: 0.75rem; border-radius: 12px; background: var(--bg); }
@@ -236,7 +260,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .used .rest a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
   .used .rest a:hover { text-decoration-color: var(--brand); }
 
-  .path-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin-block: var(--space-7); font-size: 0.88rem; }
+  .path-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin-block: var(--space-8); font-size: 0.88rem; }
   .path-links span { color: var(--soft); }
   .path-links a { color: var(--brand); }
   .article-feedback { margin-top: 3rem; font-size: 0.82rem; color: var(--soft); }
@@ -246,7 +270,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .toc-title { padding-bottom: 0.25rem; font-weight: 600; color: var(--ink); margin: 0 0 0.6rem; }
   .toc ol { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
   .toc a { display: block; padding: 0.3rem 0 0.3rem 0.85rem; color: var(--soft); line-height: 1.45; transition: color var(--dur-1) var(--ease-out); }
-  .toc a:hover, .toc a[aria-current] { color: var(--brand); }
+  .toc a:is(:hover, :focus-visible, [aria-current]) { color: var(--brand); }
   /* 当前小节的竖线：一条，跟着滚动滑到新的一项 */
   .toc :global(.toc-bar) { position: absolute; left: -1.5px; top: 0; width: 2px; height: 0; border-radius: 1px; background: var(--brand); opacity: 0; pointer-events: none;
     transition: transform var(--dur-2) var(--ease-move), height var(--dur-2) var(--ease-move), opacity var(--dur-2) var(--ease-out); }

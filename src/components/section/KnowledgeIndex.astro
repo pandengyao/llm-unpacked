@@ -1,0 +1,50 @@
+---
+import PartCard from '../home/PartCard.astro';
+import { segmentsOf } from '../../data/catalog';
+import type { NavGroup } from '../../data/nav';
+
+interface Props { groups: NavGroup[]; ready: string[] }
+const { groups, ready } = Astro.props;
+---
+<div class="knowledge-index">
+  {groups.map((group) => (
+    <section class="index-group" id={group.id} aria-labelledby={'index-' + group.id}>
+      <header>
+        <h2 id={'index-' + group.id}>{group.title}</h2>
+        {group.question && <p>{group.question}</p>}
+      </header>
+      <div class="index-segments">
+        {segmentsOf(group.id, group.items, group.sub).map((segment) => (
+          <div class="index-segment">
+            {segment.label && <h3>{segment.label}</h3>}
+            <ul>
+              {segment.items.map((item) => <li><PartCard id={item.id} ready={ready.includes(item.id)} layout="index" /></li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  ))}
+</div>
+<style>
+  .knowledge-index { container-type: inline-size; }
+  .index-group {
+    display: grid; grid-template-columns: minmax(8.5rem, 12rem) minmax(0, 1fr);
+    gap: var(--space-4) clamp(1.4rem, 3cqi, 2.4rem);
+    padding-block: var(--space-6) var(--space-8); border-top: 1px solid var(--rule);
+  }
+  h2 { font-size: clamp(1.16rem, 2.8cqi, 1.45rem); margin: 0 0 .35rem; }
+  h3 { font-size: .87rem; margin: .15rem 0 .3rem; color: var(--soft); font-weight: 630; }
+  header p { color: var(--soft); line-height: 1.65; font-size: .84rem; margin: 0; text-wrap: pretty; }
+  .index-segments, .index-segment { min-width: 0; }
+  .index-segment + .index-segment { margin-top: var(--space-4); }
+  ul {
+    list-style: none; margin: 0; padding: 0; display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
+    column-gap: var(--space-6);
+  }
+  li { min-width: 0; border-bottom: 1px solid var(--line); }
+  @container (max-width: 47rem) {
+    .index-group { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  }
+</style>

@@ -2,7 +2,8 @@
 // 入口页（模型结构 / 工程实现）：左侧是这个入口的目录，正文是这个入口的总图和分组卡片墙。
 import Base from '../../layouts/Base.astro';
 import Sidebar from '../common/Sidebar.astro';
-import Catalog from '../home/Catalog.astro';
+import StructureMap from './StructureMap.astro';
+import KnowledgeIndex from './KnowledgeIndex.astro';
 import Thumb from '../home/Thumb.astro';
 import Icon from '../common/Icon.astro';
 import { getCollection } from 'astro:content';
@@ -20,16 +21,20 @@ const pipeline = [
   { id: 'radix-attention', label: '前缀缓存', note: '开头相同的部分不重算' },
   { id: 'kv-cache', label: 'KV cache', note: '存在显存、内存或外部存储' },
   { id: 'flash-attention', label: '注意力算子', note: '少读写显存' },
-  { id: 'speculative-decoding', label: '解码循环', note: '一次多出几个词' },
+  { id: 'speculative-decoding', label: '解码循环', note: '一次验证多个候选 token' },
 ];
 ---
-<Base title={sec.label} description={sec.tagline} section={section}>
+<Base title={sec.label} description={sec.tagline} section={section} sidebarLabel={sec.label + '总览'}>
   <Sidebar slot="sidebar" section={section} current={section} />
-  <main class="page">
+  <main class="page knowledge-overview">
     <header class="page-head">
-      <p class="eyebrow"><a href={base}>LLM Unpacked</a></p>
+      <nav class="eyebrow" aria-label="知识路径"><a href={base}>首页</a><span aria-hidden="true">/</span><span>{sec.label}</span></nav>
       <h1>{sec.label}总览</h1>
       <p class="lead">{sec.tagline}</p>
+      <nav class="path-suggestions" aria-label="推荐学习路径">
+        <span>学习路径</span>
+        {section === 'systems' ? <><a href={base + 'paths/serving/'}>沿请求走一遍推理系统</a><a href={base + 'paths/distributed-cache/'}>学习分布式 KV cache</a></> : <><a href={base + 'paths/transformer/'}>从 token 走到下一个词</a><a href={base + 'paths/attention-cache/'}>从 Attention 看 KV cache</a></>}
+      </nav>
     </header>
 
     {section === 'systems' && (
@@ -50,16 +55,15 @@ const pipeline = [
       </section>
     )}
 
-    <nav class="path-suggestions" aria-label="推荐学习路径">
-      {section === 'systems' ? <><a href={`${base}paths/serving/`}>沿请求走一遍推理系统</a><a href={`${base}paths/distributed-cache/`}>学习分布式 KV cache</a></> : <><a href={`${base}paths/transformer/`}>从 token 走到下一个词</a><a href={`${base}paths/attention-cache/`}>从 Attention 看 KV cache</a></>}
-    </nav>
-    <nav class="group-links" aria-label={`${sec.label}分组`}>
-      {sec.groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
-    </nav>
-    <Catalog groups={sec.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ id: i.id })) }))} ready={ready} cols={4} headingLevel="h2" />
+    {section === 'structure' ? <StructureMap /> : <nav class="overview-jumps" aria-label={sec.label + '分组'}>
+      {sec.groups.map((group) => <a href={'#' + group.id}>{group.title}</a>)}
+    </nav>}
+    <KnowledgeIndex groups={sec.groups} ready={ready} />
   </main>
 </Base>
 <style>
+  .knowledge-overview .page-head { margin-bottom: var(--space-6); }
+  .eyebrow > span { color: var(--soft); }
   .eyebrow a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .flow { margin: 0 0 var(--space-12); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
   .flow h2 { margin: 0 0 var(--space-4); font-size: 1.13rem; }
@@ -72,9 +76,13 @@ const pipeline = [
   .f-label { font-weight: 650; color: var(--ink); font-size: 0.92rem; margin-top: 0.25rem; }
   .f-note { font-size: 0.82rem; color: var(--soft); }
   .f-arrow { position: absolute; right: -0.65rem; top: 36%; color: var(--soft); pointer-events: none; }
-  .path-suggestions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); font-size: 0.9rem; }
-  .path-suggestions a { color: var(--brand); }
-  .group-links { margin-bottom: var(--space-6); }
+  .path-suggestions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem 1.25rem; margin-top: var(--space-6); font-size: .87rem; }
+  .path-suggestions span { color: var(--soft); }
+  .path-suggestions a { color: var(--brand); font-weight: 600; }
+  .path-suggestions a:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .overview-jumps { display: flex; flex-wrap: wrap; gap: .25rem .9rem; padding-block: .55rem; margin-bottom: .4rem; }
+  .overview-jumps a { display: inline-block; padding: .3rem .48rem; margin-inline-start: -.48rem; border-radius: var(--r-sm); font-size: .86rem; color: var(--soft); }
+  .overview-jumps a:hover, .overview-jumps a:focus-visible { color: var(--brand); background: var(--wash); }
   @media (max-width: 46rem) {
     .flow ol { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .flow li + li { border-top: 1px solid var(--line); }

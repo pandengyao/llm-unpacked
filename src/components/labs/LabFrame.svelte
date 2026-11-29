@@ -15,6 +15,13 @@
   let strip = $state<HTMLDivElement>();
   const last = $derived(stages.length - 1);
 
+  const playbackLabel = $derived(playing ? '暂停' : step === last ? '重播' : '播放');
+
+  function togglePlayback() {
+    if (!playing && step === last) step = 0;
+    playing = !playing;
+  }
+
   function jump(index: number) {
     playing = false;
     step = index;
@@ -52,7 +59,7 @@
 <section class="lab-frame" aria-label="计算过程">
   <div class="lab-controls">
     <div class="lab-buttons" role="group" aria-label="播放控制">
-      <button type="button" class="chip-btn" aria-label={playing ? '暂停' : '播放'} disabled={!playing && step === last} onclick={() => playing = !playing}>{playing ? '暂停' : '播放'}</button>
+      <button type="button" class="chip-btn" disabled={last === 0} onclick={togglePlayback}>{playbackLabel}</button>
       <button type="button" class="chip-btn" disabled={step === 0} onclick={() => jump(step - 1)}>上一步</button>
       <button type="button" class="chip-btn" data-active="true" disabled={step === last} onclick={() => jump(step + 1)}>下一步</button>
       <button type="button" class="chip-btn restore" onclick={() => { jump(0); reset(); }}>恢复默认</button>

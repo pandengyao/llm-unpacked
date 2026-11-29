@@ -15,7 +15,7 @@ const name = (id: string) => kindAlias[id]?.name ?? partById[id]?.name ?? id;
 const maxLayers = Math.max(...models.map((m) => m.layers));
 
 ---
-<Base title={sec.label} description={sec.tagline} section="models">
+<Base title={sec.label} description={sec.tagline} section="models" sidebarLabel="热门模型总览">
   <Sidebar slot="sidebar" section="models" current="models" />
   <main class="page">
     <header class="page-head">
