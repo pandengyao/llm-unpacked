@@ -21,6 +21,8 @@ import PartLink from '../../../components/common/PartLink.astro';
   explain="写了“《红楼梦》，”以后，就是“我读了两遍，感觉非常有趣，”重复了十几遍，直到 160 个 token 用完。贪心没有随机性，每次运行结果都一样。下面的图可以看这一段，以及按概率抽的三次结果。"
 />
 
+<a href={import.meta.env.BASE_URL + "labs/next-token/"}>从提示词算出 logits，再用温度采样 →</a>
+
 ## 亲手把它弄坏
 
 最简单的做法是贪心（greedy decoding）：每一步都选第一名。它看起来最稳妥，下面是实测：

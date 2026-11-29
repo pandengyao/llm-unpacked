@@ -1,0 +1,52 @@
+---
+import katex from 'katex';
+import Base from '../../layouts/Base.astro';
+import AttentionLab from '../../components/labs/AttentionLab.svelte';
+import KvLab from '../../components/labs/KvLab.svelte';
+import MoeLab from '../../components/labs/MoeLab.svelte';
+import SchedulingLab from '../../components/labs/SchedulingLab.svelte';
+import NextTokenLab from '../../components/labs/NextTokenLab.svelte';
+import { labs, labHref } from '../../data/labs';
+import '../../styles/labs.css';
+
+export function getStaticPaths() {
+  return labs.map((lab) => ({ params: { id: lab.id }, props: { lab } }));
+}
+const { lab } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const current = labs.findIndex(({ id }) => id === lab.id);
+const next = labs[(current + 1) % labs.length];
+const formula = katex.renderToString(lab.formula, { displayMode: true });
+---
+<Base title={lab.title} description={lab.question}>
+  <main class="page lab-page">
+    <header class="page-head">
+      <p class="eyebrow"><a href={base + 'labs/'}>交互实验室</a></p>
+      <h1>{lab.title}</h1>
+      <p class="lead">{lab.question}</p>
+      <p class="lab-intro">{lab.goal}</p>
+      <p class="lab-mode">{lab.mode}</p>
+    </header>
+    {lab.id === 'attention' && <AttentionLab client:load />}
+    {lab.id === 'kv-cache' && <KvLab client:load />}
+    {lab.id === 'moe' && <MoeLab client:load />}
+    {lab.id === 'scheduling' && <SchedulingLab client:load />}
+    {lab.id === 'next-token' && <NextTokenLab client:load />}
+    <section class="lab-summary" aria-labelledby="summary-title">
+      <h2 id="summary-title">验证你的预期</h2>
+      <details><summary>{lab.check}</summary><p>{lab.conclusion}</p></details>
+      <details>
+        <summary>公式与实验假设</summary>
+        <div set:html={formula} />
+        <p>{lab.scope}</p>
+        {lab.id === 'scheduling' && <p><i>P</i> 是该批次里的预填充 token 数，<i>D</i> 是解码请求数。无任务时模拟时钟直接推进到下一个请求到达时刻。</p>}
+        {lab.id === 'attention' && <p><i>M</i> 是遮罩，允许的位置为 0，遮掉的位置为负无穷。<i>dₖ</i> 为 Q 和 K 的共同宽度。</p>}
+        {lab.id === 'kv-cache' && <p><i>B</i> 为批量，<i>T</i> 为缓存位置数，<i>L</i> 为层数，<i>h</i> 为 KV 头数，<i>d</i> 为每头维度，<i>s</i> 为存一个元素的字节数。</p>}
+        {lab.id === 'moe' && <p><i>xₜ</i> 是第 t 个输入，<i>rₜ</i> 为路由分数，<i>Eₑ</i> 为第 e 个专家。上下行通信只统计跨卡向量载荷。</p>}
+        {lab.id === 'next-token' && <p><i>z</i> 是输出层的 logits，<i>τ</i> 是温度，<i>V</i><sub>reg</sub> 是可采样的普通词条。两项输入专用 ID 的概率为 0。</p>}
+      </details>
+      <nav aria-label="相关知识">{lab.related.map(({ topic, label }) => <a href={base + topic + '/'}>{label}</a>)}</nav>
+      <p><a href={labHref(base, next.id)}>接着试 · {next.title} →</a></p>
+    </section>
+  </main>
+</Base>

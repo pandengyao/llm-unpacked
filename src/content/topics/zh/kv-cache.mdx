@@ -22,6 +22,8 @@ import PartLink from '../../../components/common/PartLink.astro';
   explain="第 i 行只用第 i 个词自己的 q，和第 1 到第 i 个词的 k、v。新词接在最后，前面每一行要用的东西一样也没变，结果也就和上一步一模一样。"
 />
 
+<a href={import.meta.env.BASE_URL + "labs/kv-cache/"}>用小模型逐 token 检查缓存写入和前缀命中 →</a>
+
 ## 数一数重复计算
 
 先选“没有缓存”，点“下一步”一步步往下走。每一步模型都把整句从头算一遍，红框是和上一步一模一样的重复计算。
