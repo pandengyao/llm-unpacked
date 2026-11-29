@@ -199,7 +199,7 @@ export const models: Model[] = [
     partNotes: { 'attention-sink': '每层有门（权重 attn.gate_attn）和 sink（attn_sink_proj），据权重名推断', rmsnorm: '残差也有改动：config 里有 n_layers_per_attn_res_block = 6（Attention Residuals），这里没画', mtp: 'config 里有 3 层的 MTP（mtp_config）', vit: 'README 写明带视觉编码器', swa: '24 层里 20 层只看最近 1024 个 token', gqa: '第 6、12、18、24 层看全部前文，24 个 q 头配 8 组 KV', moe: '128 个专家选 8 个，没有共享专家。插图是 8 选 2 的示意' },
     position: [],
     extras: ['residual', 'rmsnorm', 'mtp', 'vit'],
-    highlight: '只存 24 层权重，中间第 7 到 18 层要跑 3 遍，每个 token 算 48 层（README）：权重省了一半，计算没省。总参数 26.4B，每个 token 用 3.4B；中间那 12 层跑 3 遍，按 README 等效激活参数是 5.4B。不用 RoPE，config 里只有相对位置的字段（d_rel、rel_extent）。2026-11-25 时 Hugging Face 趋势第 1。',
+    highlight: '只存 24 层权重，中间第 7 到 18 层要跑 3 遍，每个 token 算 48 层（README）：循环层只存一套权重，计算时仍会重复执行。总参数 26.4B，每个 token 用 3.4B；中间那 12 层跑 3 遍，按 README 等效激活参数是 5.4B。不用 RoPE，config 里只有相对位置的字段（d_rel、rel_extent）。2026-11-25 时 Hugging Face 趋势第 1。',
   },
   {
     id: 'qwen3.8-27b',
@@ -463,9 +463,9 @@ export const models: Model[] = [
     residual: { streams: 4, name: 'mHC' },
     partNotes: {
       hca: '37 层远处每 128 个 token 压成 1 条，全部参与计算（compress_ratios = 128），和 DeepSeek V4 的 HCA 一样',
-      dsa: '每 7 层有 1 层（共 6 层）compress_ratios 是 -2。config 没写 -2 是什么；按 hybrid_mla_attention = mqa_dsa 和一组 hybrid_mla_* 参数，推测这 6 层是 MLA 上的 DSA，每个 query 挑 2048 个',
-      mla: '推测的 6 个 DSA 层用 MLA：512 维压缩向量（hybrid_mla_kv_lora_rank）+ 64 维 RoPE 的 k',
-      swa: 'config 有 sliding_window = 128，按 DeepSeek V4 的做法推测每层都用最近 128 个 token 的窗口看近处',
+      dsa: '每 7 层有 1 层（共 6 层）compress_ratios 是 -2。百度的推理实现走 MLA + DSA：每个 query 选 2048 个位置，再合并近处窗口',
+      mla: '6 个 DSA 层用 MLA：512 维压缩向量（hybrid_mla_kv_lora_rank）+ 64 维 RoPE 的 k',
+      swa: '两种层都看最近 128 个 token。HCA 有单独的窗口缓存，MLA + DSA 把近处位置合并进索引，再从同一份 MLA 缓存读取',
       mqa: '压缩层 64 个 query 头共用 1 条 512 维的条目（num_key_value_heads 1，head_dim 512），同 DeepSeek V4',
       'attention-sink': '有 sink（add_full_attention_sink_bias），输出乘 sigmoid 门（use_gated_attn）',
       'hyper-connections': '残差流加宽成 4 条（hc_mult = 4），混合矩阵用 Sinkhorn 约束（hc_sinkhorn_iters 20），即 mHC',
@@ -479,7 +479,7 @@ export const models: Model[] = [
     extras: ['residual', 'rmsnorm', 'qk-norm', 'hyper-connections'],
     related: ['mtp'],
     cardLabel: { mtp: 'DSpark 草稿' },
-    highlight: '结构基本照着 DeepSeek V4：64 个 query 头共用 1 条 512 维的条目，远处每 128 个 token 压成 1 条，4 路残差流（mHC），DSpark 草稿。和 V4 不同的是没有每 4 个压 1 条的 CSA 层，换成每 7 层 1 层推测为 MLA + DSA 的层。按 README，总参数 280B，每个 token 用 14B。',
+    highlight: '37 个 HCA 层把远处每 128 个 token 压成一条 512 维向量，由 64 个 query 头共用。另有 6 个 MLA + DSA 层从压缩缓存中选取位置。模型使用 4 路残差流（mHC）和 DSpark 草稿。官方模型卡披露总参数 280B，每个 token 激活 14B。',
   },
 ];
 

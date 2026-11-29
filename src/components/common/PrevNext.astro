@@ -22,7 +22,7 @@ const others = readyIds.filter((r) => r !== id && partById[r]);
 {others.length > 0 && (
   <details class="ready-index">
     <summary>全部组件讲解</summary>
-    <p class="ready-row">{others.map((r, i) => <>{i > 0 && <span class="sep">·</span>}<a href={`${base}${r}/`} set:html={rich(partById[r].name)} /></>)}</p>
+    <ul class="ready-row">{others.map((id) => <li><a href={`${base}${id}/`} set:html={rich(partById[id].name)} /></li>)}</ul>
   </details>
 )}
 <style>
@@ -36,8 +36,7 @@ const others = readyIds.filter((r) => r !== id && partById[r]);
   .ready-index { margin-top: var(--space-6); padding-block: var(--space-3); border-block: 1px solid var(--line); }
   .ready-index summary { color: var(--soft); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
   .ready-index summary:hover { color: var(--brand); }
-  .ready-row { margin: var(--space-3) 0 0; font-size: 0.82rem; color: var(--soft); }
+  .ready-row { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; list-style: none; padding: 0; margin: var(--space-3) 0 0; font-size: 0.82rem; color: var(--soft); }
   .ready-row a { color: var(--ink); font-weight: 550; }
   .ready-row a:hover { color: var(--brand); }
-  .ready-row .sep { margin: 0 0.5rem; color: var(--faint); }
 </style>

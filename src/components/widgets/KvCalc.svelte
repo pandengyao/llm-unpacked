@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // KV cache 计算器：选一个模型、拖上下文长度，算一条序列的缓存有多大，和一张 80 GB 显卡对比。
   // 数据来自 src/data/kv.ts（每个数字都追到 config.json 的字段）。只算 KV（和线性注意力的状态），不算权重和激活。
   //
@@ -18,7 +19,8 @@
   let L = $derived(lens[li]);
   // 从模型页点“在计算器里看”过来时，地址带 ?kv=模型 id：组件一加载就用它，不先显示默认模型再换
   const wanted = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('kv') : null;
-  let id = $state(wanted && kvModels.some((x) => x.id === wanted) ? wanted : 'deepseek-v3');
+  const initialModel = wanted && kvModels.some((x) => x.id === wanted) ? wanted : 'deepseek-v3';
+  let id = $state(initialModel);
   let dragging = $state(false); // 拖长度滑块时，条和刻度直接跟手
   // 带 ?kv= 打开时，服务端画的是默认模型；组件加载好以前先不显示内容（占着位置），加载好一次显示目标模型，
   // 不让读者看到“先 V3、再跳成别的”
@@ -58,9 +60,16 @@
   let prevM = $derived(kvModels.find((x) => x.id === prevId));
   let prevNow = $derived(prevM ? kvBytes(prevM, L).total : 0);
   let segs = $derived(r.parts.filter((p) => p.bytes > 0));
+
+  function restoreDefaults() {
+    li = lens.indexOf(131072);
+    id = initialModel;
+    prevId = '';
+    dragging = false;
+  }
 </script>
 
-<figure class="figure calc" id="kv-calc" class:dragging data-ready={mounted ? '' : undefined}>
+<figure use:experimentReset={restoreDefaults} class="figure calc" id="kv-calc" class:dragging data-ready={mounted ? '' : undefined}>
   <div class="figure-body">
     <div class="pick">
       <ModelPicker value={id} onpick={(v) => { const x = kvModels.find((k) => k.id === v); if (x) pick(x); }} ids={kvModels.map((k) => k.id)} label="模型" />
@@ -150,6 +159,7 @@
     <summary>{m.name} 是怎么算的</summary>
     <ul>
       {#each m.parts as p (p.label)}<li><span class="sw" style="background: {p.color}"></span><span><strong>{p.label}</strong>：{p.how}{p.width === 4 ? '，每个数 4 字节' : ''}</span></li>{/each}
+      {#if m.source}<li><span aria-hidden="true"></span><a href={m.source}>查阅缓存实现</a></li>{/if}
       <li><span class="sw base-sw"></span><span><strong>对照组</strong>：{m.mhaHow}，每个 token 共 {m.mha.toLocaleString('en-US')} 个数，随长度线性增长。这是一个假想的存储基线，不代表同样参数、同样效果的模型</span></li>
     </ul>
   </details>

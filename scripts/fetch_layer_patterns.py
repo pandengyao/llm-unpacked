@@ -133,7 +133,7 @@ def step5(repo: str) -> list[str]:
 
 def ernie55(repo: str) -> list[str]:
     # ERNIE 5.5：compress_ratios 每层一项。128 = 每 128 个 token 压成 1 条、全部参与计算（同 DeepSeek V4 的 HCA）。
-    # -2 的含义 config 没写；hybrid_mla_attention = "mqa_dsa" 且有 hybrid_mla_* 一组 MLA 参数，推定这 6 层是 MLA 上的 DSA。
+    # 官方模型卡和 vLLM-ERNIE 的 Ernie5_5DecoderLayer 确认 -2 是 MLA + DSA。
     c = config(repo)
     names = {128: "hca", -2: "dsa"}
     return [names[r] for r in c["compress_ratios"][: c["num_hidden_layers"]]]

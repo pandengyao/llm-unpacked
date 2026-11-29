@@ -10,6 +10,8 @@ import { partById } from '../../data/parts';
 import layerPatterns from '../../data/layer-patterns.json';
 import { tone, toneLabel, kindAlias, byKind } from '../../data/tones';
 import { kvModels, kvBytes, fmtBytes } from '../../data/kv';
+import { modelEvidence } from '../../data/model-evidence';
+import { connectionIds } from '../../data/learning';
 
 export function getStaticPaths() {
   return models.map((m) => ({ params: { id: m.id }, props: { m } }));
@@ -20,6 +22,8 @@ const ready = (await getCollection('topics')).map((e: any) => e.id.replace(/^zh\
 const layers = (layerPatterns as Record<string, string[]>)[m.id] ?? [];
 const counts = [...new Set(layers)].sort(byKind).map((l) => [l, layers.filter((x) => x === l).length] as const);
 const name = (id: string) => kindAlias[id]?.name ?? partById[id]?.name ?? id;
+const evidence = modelEvidence(m);
+const systemTopics = [...m.attention.parts, ...m.ffn.parts].filter((part) => connectionIds.some((id) => id === part));
 const fam = archGroups.find((g) => g.id === m.arch)!.title;
 
 // 这个模型在每个位置上用的组件，附上它自己的配置数字
@@ -39,7 +43,8 @@ const facts = [
   { k: m.blocksNote ? '处理前文的层' : '层数', v: m.layers, note: m.blocksNote ?? (m.loop ? `第 ${m.loop.from + 1}–${m.loop.to} 层跑 ${m.loop.passes} 遍，共 ${m.layers + (m.loop.to - m.loop.from) * (m.loop.passes - 1)} 层` : undefined) },
   { k: '隐藏维度', v: m.hidden },
   { k: '注意力头', v: m.attention.heads },
-  m.attention.kvLoraRank
+  evidence?.mlaHeads ? { href: 'mla', k: 'KV 头（配置）', v: `${kv} / ${evidence.mlaHeads}`, note: 'HCA 共享一条；MLA-DSA 缓存压缩表示' }
+    : m.attention.kvLoraRank
     ? { href: 'mla', k: m.arch === 'linear' ? 'MLA 层每层缓存' : '每层缓存', v: m.attention.kvLoraRank + (m.attention.ropeDim ?? 0), note: `个数 / token，${m.attention.heads} 个头共用` }
     : m.id === 'gemma-4-31b' ? { href: 'gqa', k: 'KV 头', v: '16 / 4', note: '窗口层 16 组，全局层 4 组' }
     : { href: kv === 1 ? 'mqa' : kv < m.attention.heads ? 'gqa' : 'mha', k: 'KV 头', v: kv, note: kv === 1 ? `${m.attention.heads} 个头共用 1 组` : kv < m.attention.heads ? `每 ${m.attention.heads / kv} 个头共用 1 组` : '每个头各一组' },
@@ -68,13 +73,17 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
       <h1>{m.name}</h1>
       <p class="maker">{familyName[m.family]} · <span title="Hugging Face 仓库的创建时间，不一定是正式发布日期">{m.released}</span></p>
       <p class="lead">{m.highlight}</p>
+      <nav class="model-next" aria-label="进一步比较">
+        <a href={`${base}compare/?a=${m.id}&b=${m.id === 'deepseek-v3' ? 'qwen3-0.6b' : 'deepseek-v3'}`}>用同一组条件对比模型</a>
+        {systemTopics.map((part) => <a href={`${base}${part}/#${part}-connection`}>追踪 {partById[part].name} 的工程影响</a>)}
+      </nav>
     </header>
 
     <section class="spec" aria-labelledby="spec-title">
       <h2 id="spec-title">模型规格</h2>
       {kv128 && mha128 && (
         <p class="kvline">
-          <span class="kv-k">128K 上下文的 KV cache</span>
+          <span class="kv-k">{overLen ? "128K 的 KV cache 公式外推" : "128K 上下文的 KV cache 估算"}</span>
           <strong class="num">{kvFmt!.v} {kvFmt!.unit}</strong>
           <span class="kv-s">每层都用 MHA 时 {(mha128.total / GiB).toFixed(0)} GiB</span>
           {saves.length > 0 && <span class="kv-s">省法：{saves.join('、')}</span>}
@@ -121,7 +130,7 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
           <span class="dir">第 1 层 → 第 {m.layers} 层{m.blocksNote && '（不含只有 MoE 的块）'}</span>
         </div>
       </div>
-      <p class="source">数据来源：<a href={m.configUrl} target="_blank" rel="noopener">Hugging Face 上的 config.json</a>。</p>
+      <p class="source">数据来源：<a href={evidence?.config ?? m.configUrl} target="_blank" rel="noopener">配置快照</a>{evidence && <> · <a href={evidence.card} target="_blank" rel="noopener">官方模型卡</a></>}{kvm?.source && <> · <a href={kvm.source} target="_blank" rel="noopener">缓存实现</a></>}。</p>
     </section>
 
     <section class="slot">
@@ -177,6 +186,8 @@ const overLen = kvm ? kvm.maxLen < 131072 : false;
   .sw[data-k='swa'] { height: 5px; border-radius: 2px; align-self: flex-end; margin-bottom: 0.25em; }
   .kv-basis { margin: 0.4rem 0 1.1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); font-size: 0.76rem; line-height: 1.6; color: var(--soft); }
   .kv-cav { display: block; }
+  .model-next { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-4); font-size: 0.9rem; }
+  .model-next a { color: var(--brand); }
   .source { margin: 1.25rem 0 0; font-size: 0.8rem; color: var(--soft); }
   .source a { color: var(--brand); }
 

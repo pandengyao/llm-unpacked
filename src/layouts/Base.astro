@@ -44,6 +44,7 @@ const searchIndex = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title ? `${title} | ${s.siteTitle}` : s.siteTitle}</title>
     <meta name="description" content={description ?? s.siteTagline} />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
     <script is:inline>
       // 在首屏渲染前设置深浅色，避免闪烁
       (() => {

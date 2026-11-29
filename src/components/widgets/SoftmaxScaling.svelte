@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // 为什么 attention 要除以 √d：
   // q·k 是 d 项乘积之和，方差是 d，典型大小是 √d。不缩放时维度越大，分数差距越大，
   // softmax 越接近只选一个词，梯度接近 0。
@@ -62,20 +63,24 @@
   let spread = $derived(Math.sqrt(raw.reduce((a, x) => a + x * x, 0) / N));  // 原始点积的典型大小
   let divisor = $derived(mode === 'sqrt' ? Math.sqrt(d) : mode === 'd' ? d : 1);
   let scores = $derived(raw.map((x) => x / divisor));
-  let probs = $derived.by(() => {
-    const m = Math.max(...scores);
-    const e = scores.map((x) => Math.exp(x - m));
+  function softmax(values: number[]) {
+    const m = Math.max(...values);
+    const e = values.map((x) => Math.exp(x - m));
     const t = e.reduce((a, b) => a + b, 0);
     return e.map((x) => x / t);
-  });
+  }
+  let probs = $derived(softmax(scores));
+  let unscaled = $derived(mode === 'none' ? probs : softmax(raw));
   let top = $derived(probs.indexOf(Math.max(...probs)));
   let maxP = $derived(probs[top]);
   let minP = $derived(Math.min(...probs));
   // 权重对自身分数的敏感度：softmax 雅可比矩阵对角线 p(1−p) 的最大值，
   // 最大 0.25（某个词的权重正好是 50% 时），显示成相对这个上限的百分比。
   // 它不是完整的训练梯度（完整的还有交叉项），只用来说明 softmax 饱和到什么程度。
-  let sens = $derived(Math.max(...probs.map((p) => p * (1 - p))));
-  let sensPct = $derived(sens / 0.25);
+  const sensitivity = (weights: number[]) => Math.max(...weights.map((p) => p * (1 - p))) / 0.25;
+  let sensPct = $derived(sensitivity(probs));
+  let unscaledSens = $derived(sensitivity(unscaled));
+  const sensText = (value: number) => `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
   // 分档：权重几乎不跟着动 → 学不动；最大权重接近平均分 1/8 → 太平均；介于中间 → 开始变迟钝
   // “太平均”看送进 softmax 的分数本身有多大：均方根低于 0.3，分数都挤在 0 附近
   let scoreRms = $derived(Math.sqrt(scores.reduce((a, x) => a + x * x, 0) / N));
@@ -97,9 +102,17 @@
   ] as const;
   const formula = { none: 'q·k', sqrt: 'q·k / √d', d: 'q·k / d' } as const;
   const sq = '<span class="sqrt"><span class="sqrt-sign">√</span><span class="sqrt-arg">d</span></span>';
+
+  function restoreDefaults() {
+    step = 2;
+    mode = 'none';
+    seed = 0;
+    draw = 19;
+    dragging = false;
+  }
 </script>
 
-<figure class="figure sm" class:dragging>
+<figure use:experimentReset={restoreDefaults} class="figure sm" class:dragging>
   <div class="controls">
     <div class="slider">
       <label class="lab" for="sd-d">每头维度 <i>d</i></label>
@@ -163,10 +176,17 @@
       <span class="k2">8 个词平分是 12.5%</span>
     </div>
     <div class="stat">
-      <span class="v num" class:bad={sensPct < 0.1}>{(sensPct * 100).toFixed(sensPct < 0.1 ? 1 : 0)}%</span>
+      <span class="v num" class:bad={sensPct < 0.1}>{sensText(sensPct)}</span>
       <span class="k">权重对分数的敏感度</span>
       <span class="k2">不必到 100%；本演示把 10% 以下算作饱和</span>
     </div>
+    <p class="comparison">
+      {#if mode === 'none'}
+        保持维度和样本不变，切换缩放方式可对照这两个读数。
+      {:else}
+        同一组分数不缩放时，最高权重 <b class="num">{pct(Math.max(...unscaled))}%</b>，敏感度 <b class="num">{sensText(unscaledSens)}</b>。
+      {/if}
+    </p>
     <p class="state" class:bad={state === 'collapse'}>
       {#if state === 'collapse'}
         几乎全部注意力都给了“{words[top]}”，softmax 已经饱和：分数变一点，权重几乎不动。
@@ -248,7 +268,9 @@
   .k2 { font-size: 0.76rem; color: var(--soft); margin-top: 0.12rem; }
   .state { grid-column: 1 / -1; min-height: 2lh; margin: var(--space-2) 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .state.bad { color: var(--c-bad-ink); }
-  .mode-note, .batch { grid-column: 1 / -1; margin: 0; font-size: 0.83rem; line-height: 1.6; color: var(--soft); }
+  .comparison, .mode-note, .batch { grid-column: 1 / -1; margin: 0; font-size: 0.83rem; line-height: 1.6; color: var(--soft); }
+  .comparison { margin-top: var(--space-2); }
+  .comparison b { color: var(--ink); font-weight: 650; }
   .mode-note { min-height: 2lh; }
   .batch { padding-top: var(--space-2); border-top: 1px solid var(--line); }
   .batch b { color: var(--ink); font-weight: 650; }

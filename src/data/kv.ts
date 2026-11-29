@@ -1,4 +1,4 @@
-// KV cache 计算器的数据：每个模型每种层每个 token 存多少个数，全部取自 config.json 的字段。
+// KV cache 计算器的数据：每个模型每种层每个 token 存多少个数，依据配置和公开实现。
 // 推导过程和每个字段的出处见 docs/research/kv-cache-per-model-2026-11.md（2026-11-26 核对）。
 // 口径：一条序列；K、V 按 BF16（每个数 2 字节）；线性注意力的状态按 float32（4 字节）：Qwen 的 config 写明 mamba_ssm_dtype，GLM 在代码里转成 float32，Kimi 按同类实现推测；
 // 不算模型权重、激活、MTP / DSpark 草稿层。
@@ -11,7 +11,7 @@ export interface KvPart {
   color: string;
   per: number;              // 每个 token（或每一份状态）存多少个数
   n: (T: number) => number; // 长度为 T 时一共存几份
-  width?: number;           // 每个数几个字节，默认 2（BF16）；线性注意力的状态按 config 是 4（float32）
+  width?: number;           // 固定精度的字节数，例如 FP32 状态、FP8 索引摘要
   fixed?: 'window' | 'state'; // 怎么增长：滑动窗口存满以后不再变大；'state' 从一开始就是固定大小
   // 存的是什么（和怎么增长分开）：'recurrent' 线性注意力、状态空间层把前文累加成的固定大小状态（这才是“不存 KV”）；
   // 'buffer' 压缩器还没攒满的缓冲；'conv' 短卷积的状态。不写就是普通的 K、V 或索引 key
@@ -31,12 +31,16 @@ export interface KvModel {
   why: string;              // 这个模型省在哪，状态句里用
   grouped?: boolean;        // 压缩条目攒够几个 token 才写一条，单步增量不固定
   caveat?: string;          // 图注里补充的口径说明
+  source?: string;          // 公开推理实现
 }
 
 const all = (T: number) => T;
 const win = (w: number) => (T: number) => Math.min(T, w);
 const every = (r: number) => (T: number) => Math.floor(T / r);
+const regionCapacity = (size: number) => (T: number) => Math.ceil(T / size);
 const once = () => 1;
+const transformers = (model: string) => `https://github.com/huggingface/transformers/blob/518453161921c2e908a64913949dbaaafba64e3e/src/transformers/models/${model}/modeling_${model}.py`;
+const sglang = (model: string) => `https://github.com/sgl-project/sglang/blob/888fd08012199b28e89bdee100497439c473fbf9/python/sglang/srt/models/${model}.py`;
 const light = (c: string, p: number) => `color-mix(in srgb, ${c} ${p}%, var(--surface))`;
 
 export const kvModels: KvModel[] = [
@@ -186,8 +190,9 @@ export const kvModels: KvModel[] = [
     ],
     mha: 72 * 64 * 128 * 2,
     mhaHow: '72 层 × 64 个头 × K、V 各 128 维（qk_head_dim、v_head_dim），每层各存一份',
-    why: '63 层各存自己的 576 维 MLA 缓存，另外 9 层借第 36 层的；44 层另存 128 维的索引 key，其余 28 层用别层挑好的位置（按推测不另存 key）。',
-    caveat: '“shared 的层不存索引器 key”是按名字推测的，config 没写缓存怎么分配。',
+    why: '63 层各存自己的 576 维 MLA 缓存，另外 9 层借第 36 层的；44 层另存 128 维的索引 key，其余 28 层用别层挑好的位置。',
+    caveat: 'Transformers 的共享位置层跳过索引器，共用 KV 的层跳过自己的缓存写入。容量按压缩 MLA 载荷算。',
+    source: transformers('mistral_large4'),
   },
   {
     id: 'nemotron-3-ultra', short: 'Nemotron 3 Ultra', name: 'Nemotron 3 Ultra', maxLen: 262144, maxLenNote: 'config 的 max_position_embeddings',
@@ -205,12 +210,13 @@ export const kvModels: KvModel[] = [
     id: 'minimax-m3.1-flash', short: 'MiniMax-M3.1-Flash', name: 'MiniMax-M3.1-Flash', maxLen: 1048576, maxLenNote: 'config 的 max_position_embeddings',
     parts: [
       { label: '60 个层的 K、V', color: tone['block-sparse'], per: 60 * 1024, n: all, how: '60 层 × 4 组 KV（num_key_value_heads）× 128 维（head_dim）× K、V 两份' },
-      { label: '索引器的 key', color: light(tone['block-sparse'], 45), per: 60 * 512, n: all, how: '60 层 × 4 个索引头（sparse_num_index_heads）× 128 维（sparse_index_dim），按每个 token 一份算' },
+      { label: '索引器的 key', color: light(tone['block-sparse'], 45), per: 60 * 128, n: all, how: '60 层 × 每个 token 1 条 × 128 维（sparse_index_dim）。4 个索引查询头共用同一个 key' },
     ],
     mha: 60 * 64 * 128 * 2,
     mhaHow: '60 层 × 64 个头 × K、V 各 128 维',
     why: '按块稀疏省的是计算：每个 query 只算 16 块，但每层仍存全部前文的 K、V（4 组），索引器还要多存一份 key。',
-    caveat: '索引器 key 是每个 token 存一份还是每块存一份，config 没写；按块打分（sparse_score_type = max）推测为每个 token 一份。不算索引器时 128K 是 15 GiB。',
+    caveat: 'SGLang 实现的索引缓存形状是（token 数，1，128）。BF16 下，128K 的主 KV 为 15 GiB，索引再加 1.875 GiB。',
+    source: sglang('minimax_m3'),
   },
   {
     id: 'mimo-v2.6-pro', short: 'MiMo-V2.6-Pro', name: 'MiMo-V2.6-Pro', maxLen: 1048576, maxLenNote: 'config 的 max_position_embeddings',
@@ -231,18 +237,22 @@ export const kvModels: KvModel[] = [
     mha: 78 * 64 * 512,
     mhaHow: '78 层 × 64 个头 × (K 256 维 qk_head_dim + V 256 维 v_head_dim)',
     why: '每层只存 MLA 的 576 个数；57 层借别层挑好的位置，不用另存索引器的 key。',
-    caveat: '“shared 的层不存索引器 key”是按名字推测的。和 V3.2 同一口径按 128 维 BF16 算。',
+    caveat: 'Transformers 只为 full 层创建索引器。容量按压缩 MLA 载荷和未打包的 128 维索引 key 算。',
+    source: transformers('glm_moe_dsa'),
   },
   {
     id: 'step-5-preview', short: 'Step-5-Preview', name: 'Step-5-Preview', maxLen: 1048576, maxLenNote: 'config 的 max_position_embeddings',
     parts: [
       { label: '23 个全局层的 K、V', color: tone['sparse-gqa'], per: 23 * 1536, n: all, how: '23 层（layer_types = full_attention）× 4 组 KV（num_attention_groups）× 192 维（head_dim）× K、V 两份' },
+      { label: '稀疏索引摘要', color: light(tone['sparse-gqa'], 45), per: 23 * 256, n: regionCapacity(8), width: 1, how: '23 层 × ⌈长度 / 8⌉ 个区域 × 256 维（proxy_dim），每个区域预留 1 条 FP8 摘要' },
+      { label: '稀疏索引的待压缩状态', color: 'var(--fig-soft)', per: 23 * 2 * 8 * 256, n: once, fixed: 'state', state: 'buffer', width: 2, how: '23 层 × 两块 BF16 缓冲（pending_key 和 pending_z），各存 8 个 token × 256 维' },
       { label: '69 个窗口层最近 512 个 token', color: tone.swa, per: 69 * 1536, n: win(512), fixed: 'window', how: '69 层 × 最近 512 个 token（sliding_window）× 4 组 × 192 维 × 2' },
     ],
     mha: 92 * 64 * 192 * 2,
     mhaHow: '92 层 × 64 个头 × K、V 各 192 维，窗口层也改成看全部前文',
-    why: '每 4 层只有 1 层看全部前文，只有这 23 层随长度增长；全局层的压缩稀疏省的是计算，K、V 仍全部存。',
-    caveat: '全局层压缩稀疏的索引器要不要另存压缩后的 key，config 没写清（sparse_config 有 proxy_dim 256、region_block_size 8），这里没算。',
+    why: '23 个全局层存完整的 K、V，并用每 8 个 token 的摘要挑选要算的区域。69 个窗口层只留最近 512 个 token。',
+    caveat: '按官方参考实现，索引摘要用 FP8，待压缩状态用 BF16。逻辑载荷按 4 组 KV 各存一次，页取整、元数据和张量并行可能产生的组复制另计。',
+    source: 'https://huggingface.co/stepfun-ai/Step-5-Preview/blob/364b3b03fed2477aa0953fe855a2c4c8c48ee3cc/inference/kernel.py#L1858',
   },
   {
     id: 'hy4', short: 'Hy4', name: 'Hy4', maxLen: 1048576, maxLenNote: 'config 的 max_position_embeddings',
@@ -253,21 +263,23 @@ export const kvModels: KvModel[] = [
     mha: 78 * 64 * 512,
     mhaHow: '78 层 × 64 个头 × (K 256 维 qk_head_dim + V 256 维 v_head_dim)',
     why: '和 GLM-5.3 一样：每层存 MLA 的 576 个数，只有 21 个自己算索引的层另存索引器的 key。',
-    caveat: 'config 另有 num_key_value_heads = 8，在 MLA 里怎么用，config 没写明，这里按普通 MLA（每层一条 576 维）算；“shared 的层不存索引器 key”是推测。不算 DFly2 草稿模型。',
+    caveat: 'Transformers 将 MLA 的压缩向量和位置分量各整理成单组，复用选择结果的层不创建索引器。容量只统计主模型，DFly2 草稿缓存另计。',
+    source: transformers('hy_v4'),
   },
   {
     id: 'ernie-5.5-flash-preview', short: 'ERNIE 5.5 Flash', name: 'ERNIE 5.5 Flash Preview', maxLen: 1048576, maxLenNote: 'config 的 max_position_embeddings（YaRN 从 64K 拉长 16 倍）',
     parts: [
       { label: 'HCA 层：每 128 个 token 压成 1 条', color: tone.hca, per: 37 * 512, n: every(128), how: '37 层（compress_ratios = 128）× ⌊长度 / 128⌋ 条 × 512 维（head_dim）' },
-      { label: '6 个推测的 MLA + DSA 层', color: tone.dsa, per: 6 * 704, n: all, how: '6 层（compress_ratios = -2）× (512 维 hybrid_mla_kv_lora_rank + 64 维 hybrid_mla_qk_rope_head_dim + 128 维索引 key index_head_dim)' },
-      { label: '每层最近 128 个 token 的窗口', color: tone.swa, per: 43 * 512, n: win(128), fixed: 'window', how: '43 层 × 最近 128 个 token（sliding_window）× 512 维' },
-      { label: '压缩器还没攒满一组的状态', color: 'var(--fig-soft)', per: 37 * 2 * 128 * 512, n: once, width: 4, fixed: 'state', state: 'buffer', how: '按 DeepSeek V4 的 Compressor 类推：每个 HCA 层两块 float32 缓冲（128 × 512），合计 18.5 MiB' },
+      { label: '6 个 MLA + DSA 层', color: tone.dsa, per: 6 * 704, n: all, how: '6 层（compress_ratios = -2）× (512 维 hybrid_mla_kv_lora_rank + 64 维 hybrid_mla_qk_rope_head_dim + 128 维索引 key index_head_dim)' },
+      { label: '37 个 HCA 层的近处窗口', color: tone.swa, per: 37 * 512, n: win(128), fixed: 'window', how: '37 个 HCA 层 × 最近 128 个 token（sliding_window）× 512 维。MLA 层从自己的主缓存读取窗口位置' },
+      { label: 'HCA 压缩器状态', color: 'var(--fig-soft)', per: 37 * 2 * 512, n: win(128), width: 4, fixed: 'window', state: 'buffer', how: '37 层 × 最多 128 个 token × (512 维 KV 状态 + 512 维评分状态)，按 vLLM 的 FP32 状态缓存计，填满约 18.5 MiB' },
     ],
-    mha: 43 * 64 * 512 * 2,
-    mhaHow: '43 层 × 64 个头 × K、V 各 512 维。512 维本来是 64 个头共用的那一条，和 V4 一样偏大',
+    mha: 64 * 2 * (37 * 512 + 6 * 256),
+    mhaHow: '64 个头各存一份 K、V，其中 37 层用 512 维，6 层用 256 维。HCA 的 512 维原本是多头共享的条目，对照偏大',
     grouped: true,
-    why: '37 层远处每 128 个 token 只存 1 条，64 个头共用；随长度逐 token 增长的只有推测的 6 个 MLA + DSA 层。',
-    caveat: '-2 层的结构、每层都有窗口、压缩器缓冲都是按 DeepSeek V4 和 hybrid_mla_* 字段推测的，没有核对推理代码。对照组偏大。',
+    why: '37 个 HCA 层每 128 个 token 压成 1 条，64 个头共用。6 个 MLA + DSA 层逐 token 存压缩 KV，并把窗口位置和稀疏候选合并后读取同一份主缓存。',
+    caveat: '按百度的 vLLM-ERNIE 接线估算逻辑载荷，官方部署可用 FP8 KV 和 FP4 索引。页对齐、缩放和临时工作区另计。',
+    source: 'https://github.com/baidu/vLLM-ERNIE/blob/ba322a5634f91d3e6f96ae711df72ddaf3c38b6e/src/vllm_ernie/models/ernie5_5/nvidia/attention.py',
   },
 ];
 
@@ -280,10 +292,14 @@ export function fmtBytes(b: number): { v: string; unit: string } {
   return { v: (b / KiB).toFixed(1), unit: 'KiB' };
 }
 
+export function kvPayload(m: KvModel, T: number, bytesPerValue = 2) {
+  const parts = m.parts.map((p) => ({ ...p, bytes: p.per * p.n(T) * (p.width ?? (p.state ? 2 : bytesPerValue)) }));
+  return { total: parts.reduce((a, p) => a + p.bytes, 0), parts };
+}
+
 export function kvBytes(m: KvModel, T: number, asMha = false) {
   if (asMha) return { total: m.mha * T * 2, parts: [] as (KvPart & { bytes: number })[] };
-  const parts = m.parts.map((p) => ({ ...p, bytes: p.per * p.n(T) * (p.width ?? 2) }));
-  return { total: parts.reduce((a, p) => a + p.bytes, 0), parts };
+  return kvPayload(m, T);
 }
 
 // 构建时检查：固定大小的部分都要写明存的是什么，免得模型页把压缩器缓冲当成“不存 KV”

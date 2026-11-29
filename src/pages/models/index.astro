@@ -23,6 +23,7 @@ const maxLayers = Math.max(...models.map((m) => m.layers));
       <h1>热门模型总览</h1>
       <p class="lead">{sec.tagline}</p>
       <nav class="group-links" aria-label="按注意力类型浏览">
+        <a class="compare-link" href={`${base}compare/`}>并排比较模型</a>
         {archGroups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
       </nav>
     </header>
@@ -67,6 +68,7 @@ const maxLayers = Math.max(...models.map((m) => m.layers));
   .family { margin-top: var(--space-12); }
   .family h2 { font-size: 1.26rem; margin: 0 0 0.9rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; }
   .g-note { font-size: 0.84rem; font-weight: 400; color: var(--soft); }
+  .compare-link { border: 1px solid var(--brand-line); background: var(--brand-wash); }
   .grp-note { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--soft); }
   .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
   .row {

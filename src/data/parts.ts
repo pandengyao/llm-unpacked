@@ -11,6 +11,8 @@ export type Relation = {
   to: string;
   type: 'alternative' | 'needs' | 'pairs_with' | 'evolves_from';
   why: string;
+  recommended?: true;     // 优先呈现能承接本页问题的技术关联
+  reverseWhy?: string;    // 从另一端读这条关系时，补上适合那个方向的说明
 };
 
 export interface Part {
@@ -32,7 +34,7 @@ export const parts: Part[] = [
       { to: 'lm-head', type: 'pairs_with', why: '输入查表和输出打分都是一张“词表 × 维度”的矩阵，可以共用同一张' }] },
   { id: 'rope', name: 'RoPE', full: 'Rotary Position Embedding', map: 'model', slot: 'position',
     question: '为什么用旋转来表示位置？', relations: [
-      { to: 'yarn', type: 'pairs_with', why: '想用比训练时更长的上下文，就要调整 RoPE 的旋转频率' },
+      { to: 'yarn', type: 'pairs_with', recommended: true, why: '想用比训练时更长的上下文，就要调整 RoPE 的旋转频率' },
       { to: 'mla', type: 'pairs_with', why: 'RoPE 和 MLA 的矩阵吸收冲突，MLA 只好单独留出一段维度给位置' }] },
   { id: 'yarn', name: 'YaRN', full: 'Yet another RoPE extensioN method', map: 'model', slot: 'position',
     question: 'DeepSeek-V3 预训练 14.8T token 时序列最长 4K，之后只多训了不到 1% 的 token 就能读 128K。改了什么？', relations: [
@@ -42,11 +44,13 @@ export const parts: Part[] = [
       { to: 'rope', type: 'alternative', why: '和每层都加 RoPE 的做法对比' }] },
   { id: 'mrope', name: 'M-RoPE', full: 'Multimodal RoPE', map: 'model', slot: 'position',
     question: '一张图里的图像块有行、有列，视频还多一个时间轴。只有一个位置编号的 RoPE 怎么表示它们？', relations: [
-      { to: 'rope', type: 'evolves_from', why: '把 RoPE 的旋转维度分成几段，分别跟着时间、高、宽转' }] },
+      { to: 'rope', type: 'evolves_from', recommended: true, why: '把 RoPE 的旋转维度分成几段，分别跟着时间、高、宽转', reverseWhy: '图像和视频里要同时保存时间、行、列的位置。M-RoPE 把旋转分到三个轴上。' }] },
   { id: 'attention', name: 'Attention', map: 'model', slot: 'attention',
     question: 'q、k、v 都从同一个词向量算出来，为什么要分成三个，不直接拿词向量算相似度？', relations: [
-      { to: 'attention-scaling', type: 'pairs_with', why: '算分数时为什么要除以 √d' },
-      { to: 'mha', type: 'pairs_with', why: '一个头里每个词只有一套权重，多个头可以各分一套' }] },
+      { to: 'attention-scaling', type: 'pairs_with', recommended: true, why: '算分数时为什么要除以 √d' },
+      { to: 'mha', type: 'pairs_with', why: '一个头里每个词只有一套权重，多个头可以各分一套' },
+      { to: 'gqa', type: 'pairs_with', recommended: true, why: '仍按 query 打分和加权取值，但一组 query 头共用同一组 K、V，少存一些。', reverseWhy: '先看一个 query 怎样用 K 打分，再对 V 加权。共享发生在提供给各个头的 K、V 上。' },
+      { to: 'mla', type: 'pairs_with', recommended: true, why: '保留按权重取值的注意力计算，把每个 token 需要缓存的表示压小。', reverseWhy: '先弄清注意力权重从哪里来、输出由什么决定，再看 MLA 如何分解其中的矩阵。' }] },
   { id: 'attention-scaling', name: '缩放点积', full: 'Scaled Dot-Product Attention', map: 'model', slot: 'attention',
     question: '算注意力分数时为什么要除以 √d？', relations: [
       { to: 'attention', type: 'needs', why: '先知道分数和 softmax 在哪一步' },
@@ -104,8 +108,8 @@ export const parts: Part[] = [
   { id: 'moe', name: 'MoE', full: 'Mixture of Experts', map: 'model', slot: 'ffn',
     question: 'DeepSeek-V3 有 671B 参数，每个 token 只用 37B。没用到的那 634B 有什么用，为什么不干脆做一个 37B 的稠密模型？', relations: [
       { to: 'swiglu', type: 'pairs_with', why: '每个专家通常是一套 FFN，DeepSeek-V3 等模型里用 SwiGLU，也可以是别的激活结构' },
-      { to: 'moe-routing', type: 'pairs_with', why: '路由器怎么挑专家、怎么不让 token 全挤到少数几个专家上' },
-      { to: 'expert-parallel', type: 'pairs_with', why: '专家分在不同的卡上，token 要跨卡发送' }] },
+      { to: 'moe-routing', type: 'pairs_with', recommended: true, why: '路由器怎么挑专家、怎么不让 token 全挤到少数几个专家上' },
+      { to: 'expert-parallel', type: 'pairs_with', recommended: true, why: '专家分在不同的卡上，token 要跨卡发送' }] },
   { id: 'moe-routing', name: 'MoE 路由', full: 'Router & Load Balancing', map: 'model', slot: 'ffn',
     question: '路由器给每个 token 挑得分最高的几个专家。训练时如果不管，常会只剩少数几个专家在干活。DeepSeek-V3 为什么主要靠给每个专家调一个偏置，而不是加大辅助损失？', relations: [
       { to: 'moe', type: 'needs', why: '先知道专家和稀疏激活是什么' },
@@ -146,12 +150,13 @@ export const parts: Part[] = [
       { to: 'gqa', type: 'pairs_with', why: '几个 query 头共用一组 K、V，缓存按组数缩小' },
       { to: 'swa', type: 'pairs_with', why: '只看最近一段，缓存存满窗口就不再变大' },
       { to: 'gated-deltanet', type: 'alternative', why: '不存 K、V，把前文累加进一个固定大小的状态' },
-      { to: 'radix-attention', type: 'pairs_with', why: '开头相同的请求共用同一段缓存' },
-      { to: 'paged-attention', type: 'pairs_with', why: 'KV cache 在显存里怎么分配' },
+      { to: 'radix-attention', type: 'pairs_with', recommended: true, why: '开头相同的请求共用同一段缓存' },
+      { to: 'paged-attention', type: 'pairs_with', recommended: true, why: 'KV cache 在显存里怎么分配' },
+      { to: 'hicache', type: 'pairs_with', recommended: true, why: '前缀缓存比显存大时，可以分层放到内存和外部存储。命中后还要算搬回来的代价。' },
       { to: 'quantization', type: 'pairs_with', why: 'K、V 用 FP8 或 FP4 存，比 16 位少一半或四分之三，另要存缩放等元数据' }] },
   { id: 'flash-attention', name: 'FlashAttention', map: 'serving', slot: 'kernel',
     question: '论文图 2 的注意力测试（A100，前向 + 反向）里，FlashAttention 反向要重算一遍，多算 13%，用时却从 41.7 ms 降到 7.3 ms。时间省在哪？', relations: [
-      { to: 'attention', type: 'needs', why: '要知道 softmax 为什么需要整行数据' }] },
+      { to: 'attention', type: 'needs', recommended: true, why: '要知道 softmax 为什么需要整行数据', reverseWhy: '注意力的数学不变。把分数分块，并用在线 softmax，能少搬显存里的中间结果。' }] },
   { id: 'paged-attention', name: 'PagedAttention', map: 'serving', slot: 'kv-store',
     question: 'vLLM 论文测得，以前的推理系统只有 20%–38% 的 KV cache 显存真正存了 token。其余的浪费在哪？', relations: [
       { to: 'kv-cache', type: 'needs', why: '分配的对象就是 KV cache' }] },
@@ -172,10 +177,10 @@ export const parts: Part[] = [
   { id: 'chunked-prefill', name: '分块预填充', full: 'Chunked Prefill', map: 'serving', slot: 'schedule',
     question: '一个 10 万 token 的长输入进来，同一批里正在一个字一个字输出的其他请求会卡住。把长输入切成小块，改变了什么？', relations: [
       { to: 'continuous-batching', type: 'needs', why: '每一步都可以换人，才谈得上把预填充切开塞进去' },
-      { to: 'pd-disaggregation', type: 'alternative', why: '另一条路：预填充和生成干脆放到不同的卡上' }] },
+      { to: 'pd-disaggregation', type: 'alternative', recommended: true, why: '另一条路：预填充和生成干脆放到不同的卡上', reverseWhy: '如果两阶段继续共用同一批卡，可以把长提示切块，穿插到解码之间。' }] },
   { id: 'pd-disaggregation', name: 'PD 分离', full: 'Prefill–Decode Disaggregation', map: 'serving', slot: 'schedule',
     question: '把“读输入”和“逐词生成”放到两批不同的 GPU 上，为什么可能更快？中间要把 KV cache 搬过去，代价是什么？', relations: [
-      { to: 'kv-cache', type: 'needs', why: '两边之间传的就是 KV cache' },
+      { to: 'kv-cache', type: 'needs', recommended: true, why: '两边之间传的就是 KV cache', reverseWhy: '把读提示词和逐词生成拆到两批卡上，预填充算出的 KV cache 必须交给解码侧。' },
       { to: 'expert-parallel', type: 'pairs_with', why: 'DeepSeek-V3 预填充和解码两边的专家并行分法不同' }] },
   { id: 'expert-parallel', name: '专家并行', full: 'Expert Parallelism', map: 'serving', slot: 'schedule',
     question: 'DeepSeek-V3 解码时把专家摊到 320 张卡上，每张卡一个；共享专家也当路由专家，每个 token 要去 9 张卡。它怎么过去，结果又怎么回来？', relations: [

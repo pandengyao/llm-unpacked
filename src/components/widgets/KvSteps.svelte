@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DiagramWindow from '../common/DiagramWindow.svelte';
+  import { experimentReset } from '../../lib/experiment-reset';
   import { appear } from '../../lib/motion';
   // KV cache：一个词一个词地生成时，每一步算了什么、存了什么。
   // 只画一层里的一个注意力头。行是正在算的词（用它的 q），列是被看的词（它的 k、v），因果注意力只有下三角。
@@ -53,9 +55,14 @@
   let current = $derived(words[t - 1]);
   let next = $derived(t < N ? words[t] : after);
   let boxW = $derived(cx(t - 1) + CELL - cx(0) + 8);
+
+  function restoreDefaults() {
+    step = 0;
+    cache = false;
+  }
 </script>
 
-<figure class="figure kv">
+<figure use:experimentReset={restoreDefaults} class="figure kv">
   <div class="figure-body">
     <div class="controls">
       <div class="modes" role="radiogroup" aria-label="要不要缓存">
@@ -97,93 +104,95 @@
       <div class="next-row"><button type="button" class="chip-btn next-btn" onclick={() => (step = step >= steps.length - 1 ? 0 : step + 1)}>{step >= steps.length - 1 ? '从头再来' : '下一步 →'}</button></div>
     </div>
 
-    <svg viewBox="0 0 584 {H}" class="mat" role="img" aria-label="{steps[step]}，{cache ? '有缓存' : '没有缓存'}：这一步算了 {qNow} 个 q、{qNow} 组 k 和 v、{dotsNow} 次 q·k，缓存里有 {stored} 组">
-      <defs>
-        <pattern id="kv-hatch-k" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hatch-k" /></pattern>
-        <pattern id="kv-hatch-v" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hatch-v" /></pattern>
-        <marker id="kv-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0.5 L 7.5 4 L 0 7.5 Z" class="arrow-head" /></marker>
-      </defs>
+    <DiagramWindow label="K、V 缓存和注意力打分矩阵">
+      <svg viewBox="0 0 584 {H}" class="mat" role="img" aria-label="{steps[step]}，{cache ? '有缓存' : '没有缓存'}：这一步算了 {qNow} 个 q、{qNow} 组 k 和 v、{dotsNow} 次 q·k，缓存里有 {stored} 组">
+        <defs>
+          <pattern id="kv-hatch-k" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hatch-k" /></pattern>
+          <pattern id="kv-hatch-v" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hatch-v" /></pattern>
+          <marker id="kv-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0.5 L 7.5 4 L 0 7.5 Z" class="arrow-head" /></marker>
+        </defs>
 
-      <!-- 列：被看的词，和它的 k、v -->
-      <text x="118" y="20" class="head end">被看的词</text>
-      {#each words as w, j}
-        <text x={cx(j) + CELL / 2} y="20" class="word" class:off={j >= t}>{w}</text>
-      {/each}
-      <text x="118" y={KY + 17} class="var k-c end">k</text>
-      <text x="104" y={KY + 16} class="role end">和 q 比</text>
-      <text x="118" y={VY + 17} class="var v-c end">v</text>
-      <text x="104" y={VY + 16} class="role end">按权重相加</text>
+        <!-- 列：被看的词，和它的 k、v -->
+        <text x="118" y="20" class="head end">被看的词</text>
+        {#each words as w, j}
+          <text x={cx(j) + CELL / 2} y="20" class="word" class:off={j >= t}>{w}</text>
+        {/each}
+        <text x="118" y={KY + 17} class="var k-c end">k</text>
+        <text x="104" y={KY + 16} class="role end">和 q 比</text>
+        <text x="118" y={VY + 17} class="var v-c end">v</text>
+        <text x="104" y={VY + 16} class="role end">按权重相加</text>
 
-      <!-- 行：正在算的词 -->
-      <text x="80" y={Y0 - 10} class="head end">正在算的词</text>
-      <text x={QX + QW / 2} y={Y0 - 10} class="var q-c">q</text>
-      <text x={cx(0)} y={Y0 - 10} class="head start">每格是一次 q·k 打分</text>
-      <text x={OX + OW / 2} y={Y0 - 10} class="var">o</text>
-      <text x={OX + OW + 8} y={Y0 - 10} class="head start">这一层的输出</text>
+        <!-- 行：正在算的词 -->
+        <text x="80" y={Y0 - 10} class="head end">正在算的词</text>
+        <text x={QX + QW / 2} y={Y0 - 10} class="var q-c">q</text>
+        <text x={cx(0)} y={Y0 - 10} class="head start">每格是一次 q·k 打分</text>
+        <text x={OX + OW / 2} y={Y0 - 10} class="var">o</text>
+        <text x={OX + OW + 8} y={Y0 - 10} class="head start">这一层的输出</text>
 
-      <!-- k、v 合成一个框：有缓存时就是 KV cache。框的宽度跟着处理过的词数变宽 -->
-      <rect x={cx(0) - 4} y={KY - 4} height={VY + RH - KY + 8} rx="6" class="kv-box" class:on={cache} style="width: {boxW}px" />
-      <g class="swap" class:on={cache}>
-        <text x="444" y={KY + 14} class="cache-t">KV cache</text>
-        <text x="444" y={KY + 32} class="cache-s">{step === 0 ? `存入 ${P} 组` : `已有 ${t - 1} 组，新存 1 组`}</text>
-      </g>
-      <g class="swap" class:on={!cache}>
-        <text x="444" y={KY + 14} class="cache-t soft">没有缓存</text>
-        <text x="444" y={KY + 32} class="cache-s">每一步重算全部 k、v</text>
-      </g>
-
-      <!-- 所有格子一直都在，只换状态：换步骤、换模式时，同一个格子从一种画法淡换到另一种，
-           新出现的那一行、那一组 k、v 淡入（dur-2）。不整块重画，读者能看出是哪几格变了 -->
-      {#each cols as c, j}
-        {@const x = cx(j)}
-        <g class="col {c}">
-          <rect {x} y={KY} width={CELL} height={RH} rx="3" class="kc {c}" />
-          <rect {x} y={KY} width={CELL} height={RH} rx="3" fill="url(#kv-hatch-k)" class="hatch" />
-          <rect {x} y={VY} width={CELL} height={RH} rx="3" class="vc {c}" />
-          <rect {x} y={VY} width={CELL} height={RH} rx="3" fill="url(#kv-hatch-v)" class="hatch" />
+        <!-- k、v 合成一个框：有缓存时就是 KV cache。框的宽度跟着处理过的词数变宽 -->
+        <rect x={cx(0) - 4} y={KY - 4} height={VY + RH - KY + 8} rx="6" class="kv-box" class:on={cache} style="width: {boxW}px" />
+        <g class="swap" class:on={cache}>
+          <text x="444" y={KY + 14} class="cache-t">KV cache</text>
+          <text x="444" y={KY + 32} class="cache-s">{step === 0 ? `存入 ${P} 组` : `已有 ${t - 1} 组，新存 1 组`}</text>
         </g>
-      {/each}
-
-      <!-- 当前行的底色：一块，跟着滑到新的一行 -->
-      <rect x={QX - 6} y="0" width={OX + OW - QX + 12} height={CELL + 4} rx="6" class="band" style="transform: translateY({cy(t - 1) - 2}px)" />
-
-      <!-- 每一行：q → 和每个 k 打分 → 按权重取 v → 输出 o -->
-      {#each rows as r, i}
-        {@const y = cy(i)}
-        <text x="80" y={y + 21} class="word end" class:off={r === 'future'} class:cur={i === t - 1}>{words[i]}</text>
-        <g class="row {r}">
-          <rect x={QX} {y} width={QW} height={CELL} rx="3" class="q {r}" />
-          {#each words as _, j}
-            {#if j <= i}<rect x={cx(j)} {y} width={CELL} height={CELL} rx="3" class="cell {r}" />{/if}
-          {/each}
-          <rect x={OX} {y} width={OW} height={CELL} rx="3" class="o {r}" />
+        <g class="swap" class:on={!cache}>
+          <text x="444" y={KY + 14} class="cache-t soft">没有缓存</text>
+          <text x="444" y={KY + 32} class="cache-s">每一步重算全部 k、v</text>
         </g>
-      {/each}
 
-      <!-- 最后一行的输出经过后面的层，变成下一个词：整组跟着当前行往下移 -->
-      <g class="follow" style="transform: translateY({cy(t - 1)}px)">
-        <line x1={OX + OW + 6} y1="16" x2="526" y2="16" class="arrow" marker-end="url(#kv-arrow)" />
-        <text x={OX + OW + 10} y="9" class="via">后面的层</text>
-        <rect x="530" y="3" width="40" height="26" rx="5" class="tok" />
-        {#key next}<text x="550" y="21" class="next" in:appear={{ d: 2 }}>{next}</text>{/key}
-      </g>
-      <text x={cx(N - 1) + CELL} y={cy(0) + 20} class="mask-t">右上角：看不到后面的词</text>
-
-      <!-- 右边的括号：框住前几行，长度跟着步骤变 -->
-      <g class="swap" class:on={step > 0}>
-        <path d={br} style="d: path('{br}')" class="bracket" class:soft={cache} />
-        <g class="follow" style="transform: translateY({(by1 + by2) / 2}px)">
-          <g class="swap" class:on={cache}>
-            <text x="504" y="-3" class="side ink">前几步算过</text>
-            <text x="504" y="14" class="side">用完不存</text>
+        <!-- 所有格子一直都在，只换状态：换步骤、换模式时，同一个格子从一种画法淡换到另一种，
+             新出现的那一行、那一组 k、v 淡入（dur-2）。不整块重画，读者能看出是哪几格变了 -->
+        {#each cols as c, j}
+          {@const x = cx(j)}
+          <g class="col {c}">
+            <rect {x} y={KY} width={CELL} height={RH} rx="3" class="kc {c}" />
+            <rect {x} y={KY} width={CELL} height={RH} rx="3" fill="url(#kv-hatch-k)" class="hatch" />
+            <rect {x} y={VY} width={CELL} height={RH} rx="3" class="vc {c}" />
+            <rect {x} y={VY} width={CELL} height={RH} rx="3" fill="url(#kv-hatch-v)" class="hatch" />
           </g>
-          <g class="swap" class:on={!cache}>
-            <text x="504" y="-3" class="side bad">重复计算</text>
-            <text x="504" y="14" class="side">和上一步一样</text>
+        {/each}
+
+        <!-- 当前行的底色：一块，跟着滑到新的一行 -->
+        <rect x={QX - 6} y="0" width={OX + OW - QX + 12} height={CELL + 4} rx="6" class="band" style="transform: translateY({cy(t - 1) - 2}px)" />
+
+        <!-- 每一行：q → 和每个 k 打分 → 按权重取 v → 输出 o -->
+        {#each rows as r, i}
+          {@const y = cy(i)}
+          <text x="80" y={y + 21} class="word end" class:off={r === 'future'} class:cur={i === t - 1}>{words[i]}</text>
+          <g class="row {r}">
+            <rect x={QX} {y} width={QW} height={CELL} rx="3" class="q {r}" />
+            {#each words as _, j}
+              {#if j <= i}<rect x={cx(j)} {y} width={CELL} height={CELL} rx="3" class="cell {r}" />{/if}
+            {/each}
+            <rect x={OX} {y} width={OW} height={CELL} rx="3" class="o {r}" />
+          </g>
+        {/each}
+
+        <!-- 最后一行的输出经过后面的层，变成下一个词：整组跟着当前行往下移 -->
+        <g class="follow" style="transform: translateY({cy(t - 1)}px)">
+          <line x1={OX + OW + 6} y1="16" x2="526" y2="16" class="arrow" marker-end="url(#kv-arrow)" />
+          <text x={OX + OW + 10} y="9" class="via">后面的层</text>
+          <rect x="530" y="3" width="40" height="26" rx="5" class="tok" />
+          {#key next}<text x="550" y="21" class="next" in:appear={{ d: 2 }}>{next}</text>{/key}
+        </g>
+        <text x={cx(N - 1) + CELL} y={cy(0) + 20} class="mask-t">右上角：看不到后面的词</text>
+
+        <!-- 右边的括号：框住前几行，长度跟着步骤变 -->
+        <g class="swap" class:on={step > 0}>
+          <path d={br} style="d: path('{br}')" class="bracket" class:soft={cache} />
+          <g class="follow" style="transform: translateY({(by1 + by2) / 2}px)">
+            <g class="swap" class:on={cache}>
+              <text x="504" y="-3" class="side ink">前几步算过</text>
+              <text x="504" y="14" class="side">用完不存</text>
+            </g>
+            <g class="swap" class:on={!cache}>
+              <text x="504" y="-3" class="side bad">重复计算</text>
+              <text x="504" y="14" class="side">和上一步一样</text>
+            </g>
           </g>
         </g>
-      </g>
-    </svg>
+      </svg>
+    </DiagramWindow>
 
     <ul class="legend" aria-hidden="true">
       <li><span class="sw sw-new"></span>实心：这一步新算</li>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DiagramWindow from '../common/DiagramWindow.svelte';
+  import { experimentReset } from '../../lib/experiment-reset';
   // GQA：Qwen3-0.6B 固定 16 个 query 头，拖动 KV 头的组数（16 / 8 / 4 / 2 / 1），看缓存和生成时要读的字节怎么变。
   // 一次只变一个量：组数。头数、层数、每头维度、上下文长度都不动。
   // 数字来源：Qwen/Qwen3-0.6B-Base 的 config.json（28 层，16 个头，8 组 KV，head_dim 128）和 model.safetensors 的大小（1,192,135,096 字节）。
@@ -28,9 +30,14 @@
   let prevG = $state(8);
   function pickG(i: number) { if (i === gi) return; prevG = g; gi = i; }
   const QY = 118, KY = 64, VY = 20, BH = 26, BWd = 16;
+
+  function restoreDefaults() {
+    gi = 1;
+    prevG = 8;
+  }
 </script>
 
-<figure class="figure gqa">
+<figure use:experimentReset={restoreDefaults} class="figure gqa">
   <div class="figure-body">
     <div class="pick" role="radiogroup" aria-label="KV 头的组数">
       <span class="lab">分成几组</span>
@@ -40,33 +47,35 @@
     </div>
     <p class="why-opts">16 个 query 头分成几组，每组共用一组 K、V，组数就是要存几组 K、V。头要平均分到每一组里，所以组数只能是 16 的约数。</p>
 
-    <svg viewBox="0 0 580 160" class="heads" role="img" aria-label="{H} 个 query 头分成 {g} 组，每组 {per} 个头共用一组 K、V">
-      <defs>
-        <pattern id="gqa-hk" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hk" /></pattern>
-        <pattern id="gqa-hv" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hv" /></pattern>
-      </defs>
-      <text x="22" y={VY + 17} class="var v-c">v</text>
-      <text x="22" y={KY + 17} class="var k-c">k</text>
-      <text x="22" y={QY + 17} class="var q-c">q</text>
-      {#each Array(H) as _, i}
-        <path d="M {qx(i)} {QY - 1} L {slotX[i]} {KY + BH + 1}" style="d: path('M {qx(i)} {QY - 1} L {slotX[i]} {KY + BH + 1}')" class="share" />
-        <rect x={qx(i) - BWd / 2} y={QY} width={BWd} height={BH} rx="3" class="qbox" />
-      {/each}
-      {#each slotX as x, i}
-        <!-- 每组只有第一份画出来，其余几份叠在它下面、透明：合并时看到的是几份靠拢成一份 -->
-        <g class="slot" class:lead={i % per === 0} style="transform: translateX({x}px)">
-          <line x1="0" y1={KY - 1} x2="0" y2={VY + BH + 1} class="share" />
-          <rect x={-BWd / 2} y={KY} width={BWd} height={BH} rx="3" class="kbox" />
-          <rect x={-BWd / 2} y={KY} width={BWd} height={BH} rx="3" fill="url(#gqa-hk)" />
-          <rect x={-BWd / 2} y={VY} width={BWd} height={BH} rx="3" class="vbox" />
-          <rect x={-BWd / 2} y={VY} width={BWd} height={BH} rx="3" fill="url(#gqa-hv)" />
-        </g>
-      {/each}
-      <text x="496" y={VY + 17} class="side">v：{g} 组</text>
-      <text x="496" y={KY + 17} class="side">k：{g} 组</text>
-      <text x="496" y={QY + 17} class="side">q：{H} 个头</text>
-      <text x="496" y={KY + 36} class="side soft">斜线 = 缓存</text>
-    </svg>
+    <DiagramWindow label="query 头与 KV 组的共享关系图">
+      <svg viewBox="0 0 580 160" class="heads" role="img" aria-label="{H} 个 query 头分成 {g} 组，每组 {per} 个头共用一组 K、V">
+        <defs>
+          <pattern id="gqa-hk" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hk" /></pattern>
+          <pattern id="gqa-hv" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="hv" /></pattern>
+        </defs>
+        <text x="22" y={VY + 17} class="var v-c">v</text>
+        <text x="22" y={KY + 17} class="var k-c">k</text>
+        <text x="22" y={QY + 17} class="var q-c">q</text>
+        {#each Array(H) as _, i}
+          <path d="M {qx(i)} {QY - 1} L {slotX[i]} {KY + BH + 1}" style="d: path('M {qx(i)} {QY - 1} L {slotX[i]} {KY + BH + 1}')" class="share" />
+          <rect x={qx(i) - BWd / 2} y={QY} width={BWd} height={BH} rx="3" class="qbox" />
+        {/each}
+        {#each slotX as x, i}
+          <!-- 每组只有第一份画出来，其余几份叠在它下面、透明：合并时看到的是几份靠拢成一份 -->
+          <g class="slot" class:lead={i % per === 0} style="transform: translateX({x}px)">
+            <line x1="0" y1={KY - 1} x2="0" y2={VY + BH + 1} class="share" />
+            <rect x={-BWd / 2} y={KY} width={BWd} height={BH} rx="3" class="kbox" />
+            <rect x={-BWd / 2} y={KY} width={BWd} height={BH} rx="3" fill="url(#gqa-hk)" />
+            <rect x={-BWd / 2} y={VY} width={BWd} height={BH} rx="3" class="vbox" />
+            <rect x={-BWd / 2} y={VY} width={BWd} height={BH} rx="3" fill="url(#gqa-hv)" />
+          </g>
+        {/each}
+        <text x="496" y={VY + 17} class="side">v：{g} 组</text>
+        <text x="496" y={KY + 17} class="side">k：{g} 组</text>
+        <text x="496" y={QY + 17} class="side">q：{H} 个头</text>
+        <text x="496" y={KY + 36} class="side soft">斜线 = 缓存</text>
+      </svg>
+    </DiagramWindow>
 
     <div class="readout">
       <div class="stat">

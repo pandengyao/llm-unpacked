@@ -148,6 +148,7 @@
   .k2 { font-size: 0.72rem; color: var(--soft); margin-top: 0.1rem; line-height: 1.5; min-height: calc(1.5em * 2); }
   .state { grid-column: 1 / -1; min-height: calc(1.7em * 3); margin: 0.2rem 0 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   @container (max-width: 26rem) {
+    .branches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pair, .joined { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
     .ss { min-height: 0; }
     .js { overflow-wrap: anywhere; }

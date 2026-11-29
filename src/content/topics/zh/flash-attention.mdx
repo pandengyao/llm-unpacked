@@ -4,6 +4,7 @@ question: 论文图 2 的注意力测试（A100，前向 + 反向）里，FlashA
 takeaway: 标准注意力把 N×N 的分数矩阵写进显存、再读出来做 softmax、再写回去乘 V，耗时主要花在这几次读写上，不在乘加上。FlashAttention 用分块加在线 softmax 把整个注意力融合进一个内核，N×N 的矩阵从不完整落进显存，反向时重算一遍比存下来再读回更便宜；K、V 仍要按块重读，读写量还是随 N² 增长，只是系数小了约 M/d² 倍（M 是片上存储能放下的元素个数）。它不改注意力的数学：四代都是精确注意力，实际浮点结果会因分块顺序、中间精度和具体内核略有不同。后面三代解决的是新瓶颈：GPU 没被占满和非矩阵乘运算太贵（FA2），Hopper 的异步硬件和指数运算（FA3），Blackwell 上指数单元和共享内存跟不上张量核（FA4）。
 tags: [工程实现, 注意力, GPU]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import FlashOnlineSoftmax from '../../../components/widgets/FlashOnlineSoftmax.svelte';
 import FlashIo from '../../../components/widgets/FlashIo.svelte';
 import Predict from '../../../components/common/Predict.svelte';
@@ -23,7 +24,7 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 ## 亲手把它弄坏
 
-把注意力按最直白的写法做一遍：先算出整张分数矩阵 $S = QK^\top$ 存进显存，再整张读出来做 softmax 得到 $P$ 存回去，再整张读出来乘 $V$。三趟，每趟都要把 N×N 个数字搬过显存和芯片之间那道墙。
+把注意力按最直白的写法做一遍：先算出整张分数矩阵 $S$（点积、缩放，再加所需掩码）并存进显存，再整张读出来做 softmax 得到 $P$ 存回去，再整张读出来乘 $V$。三趟，每趟都要把 N×N 个数字搬过显存和芯片之间那道墙。
 
 这道墙有多慢？FA1 论文 §2.1 给的 A100 数字：片上 SRAM 带宽估计约 19 TB/s，但每个 SM 只有 192 KB；显存（HBM）有 40–80 GB，带宽只有 1.5–2.0 TB/s。算得快的地方放不下 N×N 的表，放得下的地方搬得慢。
 
@@ -44,7 +45,9 @@ $$
 
 输出也一样：已经按旧基准累加好的 $\tilde o$，换到新基准只要整体乘一个 $e^{m_{\text{旧}} - m_{\text{新}}}$，再加上新块的贡献。这两个式子就是“在线 softmax”（online softmax）。它让 softmax 可以一块一块地吃，不需要先看到整行。
 
-<FlashOnlineSoftmax client:visible={{ rootMargin: "400px" }} />
+<Experiment id="flash-softmax">
+  <FlashOnlineSoftmax client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 依次点 1、2、4、8 块，能看到两件事：
 
@@ -55,7 +58,9 @@ $$
 
 这样读写就变成 $O(Nd)$ 了吗？没有。按 FA2 的循环顺序，每次把 $B_r$ 行 $q$ 留在片上，把全部 $K$、$V$ 扫一遍；$N/B_r$ 块 $q$，$K$、$V$ 就要从显存读 $N/B_r$ 遍。下面数一个头、一次前向的读写量，只改每块 $q$ 的行数。
 
-<FlashIo client:visible={{ rootMargin: "400px" }} />
+<Experiment id="flash-io">
+  <FlashIo client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 块太小时，分块读的比标准实现还多：N×N 的表不写了，可 $K$、$V$ 被反复读的量同样随 $N^2$ 增长。只有块够大，才省得下来。这正是 FA1 定理 2 说的：在 $d \le M \le Nd$ 的范围内，标准实现读写显存 $\Theta(Nd + N^2)$ 次，FlashAttention 是 $\Theta(N^2d^2/M)$ 次。这里按元素个数计数，$M$ 是片上 SRAM 能放下的元素个数：容量 $C$ 字节、每个元素 $b$ 字节时 $M = C/b$。两者都随 $N^2$ 增长，FlashAttention 的系数小了约 $M/d^2$ 倍，片上存储越大、头越窄，省得越多。FA1 论文 §3.2 的说法是：$d$ 通常是 64–128，$M$ 约 100 KB，$d^2$ 比 $M$ 小很多倍。论文这里直接用了字节数；换成元素个数，100 KB 按 16 位存约 5 万个元素，$d^2$ 是 4096–16384，$M/d^2$ 约 3–12。FA1 还证明，没有哪种精确注意力算法能在 $M$ 的整个取值范围内都渐近地少于这个量（命题 3）。
 
@@ -108,7 +113,7 @@ online_weighted_sum([([0.0], [2.0]), ([1.0], [4.0])])  # 约 3.462
 | FA3 | 2407.08608 | Hopper 的异步硬件、指数运算 | warp 专用化、ping-pong、FP8 | H100 前向：FP16 740 TFLOPs/s（75%），FP8 近 1.2 PFLOPs/s |
 | FA4 | 2603.05451 | 张量核翻倍，指数与共享内存没涨 | 模拟指数、条件重缩放、TMEM、2-CTA MMA | B200 BF16 前向：1613 TFLOPs/s（71%），比 cuDNN 9.13 快至多 1.3 倍 |
 
-四代的数学是同一个：都精确等于 $\mathrm{softmax}(QK^\top)V$，没有稀疏、低秩之类的近似。实际浮点结果会因分块顺序、中间精度、具体内核而不同。FA3 表 3 在 FP16 下相对 FP64 参考测的 RMSE 是：标准实现 3.2e-4，FA2 和 FA3 都是 1.9e-4（FA 的 softmax 中间结果保持在 FP32）。另一面是 Golden 等的《Is Flash Attention Stable?》（arXiv 2405.02803）在 BF16 单次前向的设置下报告 FA 的数值偏差比基线大约一个数量级，但对训练权重的影响比低精度训练本身小 2–5 倍。两者条件不同，不能只引一边。
+四代的目标都是同一项缩放点积注意力 $\mathrm{softmax}(QK^\top/\sqrt{d_k}+M)V$，其中 $d_k$ 是每个 query 和 key 的维度，$M$ 是可选的加性掩码（因果注意力在不可见位置取 $-\infty$）。在相同掩码和精度条件下，分块本身没有引入稀疏或低秩近似。实际浮点结果会因分块顺序、中间精度、具体内核而不同。FA3 表 3 在 FP16 下相对 FP64 参考测的 RMSE 是：标准实现 3.2e-4，FA2 和 FA3 都是 1.9e-4（FA 的 softmax 中间结果保持在 FP32）。另一面是 Golden 等的《Is Flash Attention Stable?》（arXiv 2405.02803）在 BF16 单次前向的设置下报告 FA 的数值偏差比基线大约一个数量级，但对训练权重的影响比低精度训练本身小 2–5 倍。两者条件不同，不能只引一边。
 
 <details class="aside">
 <summary>“多算 13%”是怎么来的</summary>

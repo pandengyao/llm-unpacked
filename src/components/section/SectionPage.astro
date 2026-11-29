@@ -50,6 +50,9 @@ const pipeline = [
       </section>
     )}
 
+    <nav class="path-suggestions" aria-label="推荐学习路径">
+      {section === 'systems' ? <><a href={`${base}paths/serving/`}>沿请求走一遍推理系统</a><a href={`${base}paths/distributed-cache/`}>学习分布式 KV cache</a></> : <><a href={`${base}paths/transformer/`}>从 token 走到下一个词</a><a href={`${base}paths/attention-cache/`}>从 Attention 看 KV cache</a></>}
+    </nav>
     <nav class="group-links" aria-label={`${sec.label}分组`}>
       {sec.groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
     </nav>
@@ -69,6 +72,8 @@ const pipeline = [
   .f-label { font-weight: 650; color: var(--ink); font-size: 0.92rem; margin-top: 0.25rem; }
   .f-note { font-size: 0.82rem; color: var(--soft); }
   .f-arrow { position: absolute; right: -0.65rem; top: 36%; color: var(--soft); pointer-events: none; }
+  .path-suggestions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); font-size: 0.9rem; }
+  .path-suggestions a { color: var(--brand); }
   .group-links { margin-bottom: var(--space-6); }
   @media (max-width: 46rem) {
     .flow ol { grid-template-columns: minmax(0, 1fr); gap: 0; }

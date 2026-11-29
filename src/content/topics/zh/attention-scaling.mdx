@@ -4,6 +4,7 @@ question: Attention 算分数时要除以 √d。去掉它会怎样？为什么�
 takeaway: 点积是 d 项相加，在初始化时分量独立的假设下，方差随维度线性增长。不缩放时，维度一大，softmax 更容易一开局就几乎只选一个词，梯度很小，妨碍训练；除以 √d 让这时分数的方差回到 1，和维度无关。除以 d 开局时权重几乎平均，softmax 不会饱和；训练时模型仍可以通过改变 q、k 的方向和相关性学出选择性，不一定要把向量范数变大。
 tags: [模型内部, 注意力]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import SoftmaxScaling from '../../../components/widgets/SoftmaxScaling.svelte';
 import Predict from '../../../components/common/Predict.svelte';
 
@@ -21,7 +22,9 @@ import Predict from '../../../components/common/Predict.svelte';
 
 下面是“小说”对前文 8 个 token 的注意力（最后一个是它自己）。保持“不缩放”，把维度往右拖，看柱子和下面两个读数怎么变。
 
-<SoftmaxScaling client:visible={{ rootMargin: "400px" }} />
+<Experiment id="attention-scaling">
+  <SoftmaxScaling client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 以示例 A 为例：维度到 64，最大的权重就超过 95%；到 128，接近 99%。常见模型每个头的维度是 64 到 256，也有更大的，比如 DeepSeek-V4 是 512。
 

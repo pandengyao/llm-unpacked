@@ -4,6 +4,7 @@ question: 路由器给每个 token 挑得分最高的几个专家。训练时如
 takeaway: 路由器给每个 token 对每个专家打一个分，取最高的 k 个，再按分数加权它们的输出。top-k 本身不保证均衡：不加约束训练时，常见的情况是 token 越来越挤到少数专家上，其余专家学不到东西，这叫路由塌缩；一种解释是被选得多的专家训练得更多、分数更高，形成正反馈（Shazeer 等 2017）。常见的做法是加一个惩罚不均衡的辅助损失，但它的梯度和语言模型的梯度混在一起，系数大了伤效果。DeepSeek-V3 主要改用每个专家一个偏置：偏置只影响“挑谁”，不进输出权重，也不靠梯度更新，每一步按整批的负载加减一个固定量；另外只留一个系数 0.0001 的序列级平衡损失。论文的消融显示，好处主要来自“按整批而不是按每条序列均衡”：同样按整批均衡的辅助损失，效果和偏置相同。
 tags: [模型内部, FFN]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import MoeRoutingBias from '../../../components/widgets/MoeRoutingBias.svelte';
 import Predict from '../../../components/common/Predict.svelte';
 import PartLink from '../../../components/common/PartLink.astro';
@@ -39,7 +40,9 @@ $$
 
 下面是一个示意模拟：8 个专家、每个 token 选 2 个，把“被选得多 → 学得更好 → 分数更高”简化成每个专家一个随负载变化的分数加成。先把 γ 放在 0，也就是不做任何均衡。然后往右拖，给每个专家加一个 DeepSeek-V3 式的偏置。
 
-<MoeRoutingBias client:visible={{ rootMargin: "400px" }} />
+<Experiment id="moe-balance">
+  <MoeRoutingBias client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 γ = 0 时，300 步以后两个专家几乎接下了每一个 token（柱子接近 100%），另外 6 个几乎闲着：“最忙 / 平均”是 4 倍，正好是 8 选 2 时的上限。塌缩不只是浪费算力：闲着的专家拿不到梯度，参数相当于白放；在多卡上做<PartLink id="expert-parallel" label="专家并行" />时，最忙的那张卡决定这一层什么时候算完。
 

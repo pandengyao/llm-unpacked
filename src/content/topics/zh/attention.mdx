@@ -4,6 +4,7 @@ question: q、k、v 都从同一个词向量算出来，为什么要分成三个
 takeaway: 注意力让每个词按内容从前文取信息：用自己的 q 和每个词的 k 打分，softmax 变成加起来为 1 的权重，再按权重把 v 加起来。直接拿词向量互相点积，自己和自己的分数容易最高（所有向量严格一样长时一定不低于别的），而且“我找你”和“你找我”是同一个分数；Qwen3-0.6B 上实测，大多数层里最大权重落在自己身上的位置超过九成。q、k 各用一个投影，打分变成一个可学习、不对称的比较；v 再单独一个投影，被找到的依据和交出的内容可以不同。代价是每层多三个投影矩阵，生成时还要把前文的 k、v 存下来。
 tags: [模型内部, 注意力]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import AttnQkv from '../../../components/widgets/AttnQkv.svelte';
 import AttnRoles from '../../../components/widgets/AttnRoles.svelte';
 import Predict from '../../../components/common/Predict.svelte';
@@ -25,7 +26,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 先选“同一个向量当 q、k”：分数就是两个词向量 $h_i \cdot h_j$ 除以 $\sqrt{1024}$。再换到“q、k 各有投影”，看模型实际怎么分权重。注意这两栏不只差投影：右边是模型完整的注意力，分 16 个头各在 128 维里打分，$q$、$k$ 还做了 RMSNorm 和 RoPE，最后把 16 个头平均。所以它对照的是“直接点积”和“模型实际的整套打分”，两栏的差别不能全算在投影头上；投影本身为什么能去掉这两个毛病，下一节用公式说明。四个层按钮只用来确认这个现象不只出现在某一层。
 
-<AttnQkv client:visible={{ rootMargin: "400px" }} />
+<Experiment id="attention-projection">
+  <AttnQkv client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 直接点积坏在两处。
 
@@ -55,7 +58,9 @@ $d$ 是 $q$、$k$ 的维度，除以 $\sqrt{d}$ 的原因见 <PartLink id="atten
 
 $v$ 再单独一个投影，是为了把“被怎样找到”和“被找到以后交出什么”分开。下面四个词的数据是示意，当前词的 $q$ 固定。转“书店”的 $k$，看权重怎么重新分；再改它的 $v$，看哪些数动了、哪些没动。
 
-<AttnRoles client:visible={{ rootMargin: "400px" }} />
+<Experiment id="attention-roles">
+  <AttnRoles client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 转 $k$ 改的是权重，输出跟着变；改 $v$ 只改输出，权重一点不动。所以 $q$、$k$ 只决定从哪里取、各取多少，取回来的东西全由 $v$ 决定。输出是 $v$ 的加权平均，权重非负且加起来为 1，所以输出一定落在这些 $v$ 围成的范围里。
 
@@ -73,7 +78,7 @@ $v$ 再单独一个投影，是为了把“被怎样找到”和“被找到以�
 | 加性注意力（Bahdanau 2014）：用一个小的前馈网络给每一对打分 | 理论复杂度相近，但点积可以写成一次矩阵乘法，实际快得多、省显存（Vaswani 等 2017，arXiv 1706.03762，§3.2.1） |
 | 权重是固定参数，不看内容 | 每个位置按固定比例混合前文，换一句话权重也不变，没法按内容挑词 |
 
-所以真正不可少的是“打分不能是同一个向量自己和自己比”：q、k 至少要有一边经过可学习的变换，或者像 Reformer 那样另外禁止看自己。v 单独一个投影给了更多自由，但不是唯一的写法。三个投影是 Transformer 原文的写法，也是现在大多数模型的写法；Qwen3 还在 $q$、$k$ 上各加了一次 RMSNorm（<PartLink id="qk-norm" />），再加上 <PartLink id="rope" /> 的旋转，打分依旧是 $q \cdot k$。
+若希望继续用点积、同时允许看自己，并学到方向不同的匹配，就要让查询与键采用可区别的表示。共享 QK 也是一种设计，Reformer 就用共享投影，并额外约束自匹配。v 单独一个投影给了更多自由，但不是唯一的写法。三个投影是 Transformer 原文的写法，也是现在大多数模型的写法；Qwen3 还在 $q$、$k$ 上各加了一次 RMSNorm（<PartLink id="qk-norm" />），再加上 <PartLink id="rope" /> 的旋转，打分依旧是 $q \cdot k$。
 
 代价有两笔。一是参数：每层多三个投影矩阵（多头时还有输出矩阵）。二是生成时的显存：前文每个词的 $k$、$v$ 每一步都要用，要存下来，<PartLink id="kv-cache" /> 讲为什么只存这两个、不存 $q$。
 

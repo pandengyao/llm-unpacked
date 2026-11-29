@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // 块表：一条请求的逻辑块按顺序排，存进显存时散在不连续的物理块里。
   // 例子照搬 vLLM 论文图 6（§4.3）：块大小 4，提示 7 个 token，逻辑块 0、1 映射到物理块 7、1；
   // 预填充写入 7 个提示 token 的 KV，并预测出第一个输出词 fathers（此时 fathers 的 KV 还不在缓存里）；
@@ -16,10 +17,15 @@
   let step = $state(0);
   let n = $derived(steps[step].n);
   let nBlocks = $derived(Math.ceil(n / B));
+  let updatedBlock = $derived(step === 0 ? -1 : Math.floor((n - 1) / B));
   const filled = (lb: number, nn: number) => Math.max(0, Math.min(B, nn - lb * B));
+
+  function restoreDefaults() {
+    step = 0;
+  }
 </script>
 
-<figure class="figure pt">
+<figure use:experimentReset={restoreDefaults} class="figure pt">
   <div class="figure-body">
     <ol class="steps" aria-label="生成到哪一步">
       {#each steps as s, i}
@@ -33,7 +39,7 @@
       <div class="col">
         <p class="col-title">逻辑块（请求自己看到的顺序）</p>
         {#each [0, 1, 2] as lb}
-          <div class="lrow" class:off={lb >= nBlocks}>
+          <div class="lrow" class:off={lb >= nBlocks} class:updated={lb === updatedBlock}>
             <span class="lid">{lb}</span>
             <div class="slots">
               {#each Array(B) as _, j}
@@ -51,10 +57,10 @@
           <thead><tr><th>逻辑</th><th>物理</th><th>已装</th></tr></thead>
           <tbody>
             {#each [0, 1, 2] as lb}
-              <tr class:off={lb >= nBlocks}>
+              <tr class:off={lb >= nBlocks} class:updated={lb === updatedBlock}>
                 <td class="num">{lb}</td>
-                <td class="num">{map[lb]}</td>
-                <td class="num">{filled(lb, n)} / {B}</td>
+                <td class="num">{lb < nBlocks ? map[lb] : '—'}</td>
+                <td class="num">{lb < nBlocks ? `${filled(lb, n)} / ${B}` : '—'}</td>
               </tr>
             {/each}
           </tbody>
@@ -67,7 +73,7 @@
           {#each Array(PHYS) as _, p}
             {@const lb = map.indexOf(p)}
             {@const mine = lb >= 0 && lb < nBlocks}
-            <div class="pblock" class:mine class:other={others.includes(p)}>
+            <div class="pblock" class:mine class:other={others.includes(p)} class:updated={mine && lb === updatedBlock}>
               <span class="pid">{p}</span>
               {#if mine}
                 <span class="ptag">逻辑 {lb}</span>
@@ -82,6 +88,7 @@
       </div>
     </div>
 
+    <p class="mapping">{#if step === 0}标有逻辑编号的物理块属于当前请求。{:else}描边标出这一步写入的位置：逻辑块 {updatedBlock}，物理块 {map[updatedBlock]}。{/if}</p>
     <p class="state">{steps[step].note}</p>
   </div>
   <figcaption class="caption">
@@ -106,22 +113,26 @@
   .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
   .slot { height: 1.9rem; display: flex; align-items: center; justify-content: center; font-size: 0.74rem; border-radius: 3px; background: var(--fig-fill); color: var(--surface); transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); overflow: hidden; white-space: nowrap; }
   .slot.used { background: color-mix(in srgb, var(--fig-ink) 72%, var(--surface)); }
+  .lrow.updated .slots { outline: 1px solid var(--fig-ink); outline-offset: 2px; border-radius: 3px; }
   .slot.fresh { box-shadow: inset 0 0 0 2px var(--fig-ink); background: var(--fig-ink); }
 
   table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
   th { white-space: nowrap; text-align: left; font-weight: 500; color: var(--soft); font-size: 0.72rem; padding: 0 0.3rem 0.3rem; }
   td { padding: 0 0.3rem; height: 2.3rem; white-space: nowrap; font-weight: 400; border-top: 1px solid var(--hair); color: var(--ink); font-variant-numeric: tabular-nums; }
+  tr.updated { outline: 1px solid var(--fig-ink); outline-offset: -1px; }
   tr { transition: opacity var(--dur-2) var(--ease-out); }
 
   .phys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .pblock { height: 2.6rem; border-radius: 4px; background: var(--fig-fill); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background-color var(--dur-2) var(--ease-out); }
   .pblock.other { background: color-mix(in srgb, var(--fig-ink) 18%, var(--surface)); }
   .pblock.mine { background: color-mix(in srgb, var(--fig-ink) 72%, var(--surface)); }
+  .pblock.updated { outline: 1px solid var(--fig-ink); outline-offset: 1px; }
   .pid { font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--soft); }
   .ptag { font-size: 0.66rem; color: var(--soft); }
   .pblock.mine .pid, .pblock.mine .ptag { color: var(--surface); }
 
-  .state { margin: 1.3rem 0 0; min-height: calc(1.7em * 3); font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
+  .mapping { margin: var(--space-3) 0 0; font-size: 0.78rem; color: var(--soft); }
+  .state { margin: var(--space-2) 0 0; min-height: calc(1.7em * 3); font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   @container (max-width: 36rem) {
     .steps { flex-wrap: wrap; }
     .cols { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: var(--space-4) 0.7rem; }

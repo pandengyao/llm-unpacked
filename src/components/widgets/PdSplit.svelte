@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DiagramWindow from '../common/DiagramWindow.svelte';
+  import { experimentReset } from '../../lib/experiment-reset';
   // PD 分离：固定 8 张卡，拖动“几张做预填充、几张做解码”，看整体能接多少请求（满足时延要求）。
   // 一次只变一个量：预填充卡数 a，解码卡数 = 8 − a。
   // 数字来源：Zhong 等 2024（DistServe，arXiv 2401.09670）§1 与图 1：13B 模型，输入 512、输出 64，A100 80GB，
@@ -22,9 +24,15 @@
 
   const SC = 6.2, BX = 96, BY = [76, 110, 144];
   let bottleneck = $derived(cur.cp < cur.cd ? 'pre' : cur.cp > cur.cd ? 'dec' : 'both');
+
+  function restoreDefaults() {
+    a = 5;
+    prevA = 5;
+    dragging = false;
+  }
 </script>
 
-<figure class="figure pd" class:dragging>
+<figure use:experimentReset={restoreDefaults} class="figure pd" class:dragging>
   <div class="figure-body">
     <div class="controls">
       <div class="slider">
@@ -41,26 +49,28 @@
       </div>
     </div>
 
-    <svg viewBox="0 0 640 186" class="bars" role="img" aria-label="{N} 张卡里 {a} 张做预填充、{d} 张做解码：预填充侧每秒能接 {f1(cur.cp)} 个请求，解码侧 {f1(cur.cd)} 个，整体 {f1(cur.g)} 个，合并部署是 {f1(colo)} 个">
-      {#each Array(N) as _, k}
-        <rect x={BX + k * 62} y="8" width="54" height="34" rx="4" class="gpu" class:pre={k < a} class:dec={k >= a} />
-        <text x={BX + k * 62 + 27} y="30" class="gl" class:pre={k < a}>{k < a ? '预填充' : '解码'}</text>
-      {/each}
-      <text x="4" y="30" class="head">{N} 张 GPU</text>
+    <DiagramWindow label="GPU 分配与两阶段吞吐对照图">
+      <svg viewBox="0 0 640 186" class="bars" role="img" aria-label="{N} 张卡里 {a} 张做预填充、{d} 张做解码：预填充侧每秒能接 {f1(cur.cp)} 个请求，解码侧 {f1(cur.cd)} 个，整体 {f1(cur.g)} 个，合并部署是 {f1(colo)} 个">
+        {#each Array(N) as _, k}
+          <rect x={BX + k * 62} y="8" width="54" height="34" rx="4" class="gpu" class:pre={k < a} class:dec={k >= a} />
+          <text x={BX + k * 62 + 27} y="30" class="gl" class:pre={k < a}>{k < a ? '预填充' : '解码'}</text>
+        {/each}
+        <text x="4" y="30" class="head">{N} 张 GPU</text>
 
-      <text x="4" y={BY[0] + 15} class="head">预填充侧能接</text>
-      <text x="4" y={BY[1] + 15} class="head">解码侧能接</text>
-      <text x="4" y={BY[2] + 15} class="head ink">整体（取较小）</text>
-      <rect x={BX} y={BY[0]} height="22" rx="3" class="bar" class:lim={bottleneck !== 'dec'} style="width: {cur.cp * SC}px" />
-      <rect x={BX} y={BY[1]} height="22" rx="3" class="bar" class:lim={bottleneck !== 'pre'} style="width: {cur.cd * SC}px" />
-      <rect x={BX} y={BY[2]} height="22" rx="3" class="bar total" style="width: {cur.g * SC}px" />
-      <text y={BY[0] + 15} class="val" style="transform: translateX({BX + cur.cp * SC + 6}px)">{f1(cur.cp)} rps</text>
-      <text y={BY[1] + 15} class="val" style="transform: translateX({BX + cur.cd * SC + 6}px)">{f1(cur.cd)} rps</text>
-      <text y={BY[2] + 15} class="val ink" style="transform: translateX({BX + cur.g * SC + 6}px)">{f1(cur.g)} rps</text>
-      <!-- 合并部署的参照线 -->
-      <line x1={BX + colo * SC} y1={BY[0] - 6} x2={BX + colo * SC} y2={BY[2] + 28} class="ref" />
-      <text x={BX + colo * SC + 5} y={BY[2] + 40} class="head">同样 {N} 张卡合并部署：{f1(colo)} rps</text>
-    </svg>
+        <text x="4" y={BY[0] + 15} class="head">预填充侧能接</text>
+        <text x="4" y={BY[1] + 15} class="head">解码侧能接</text>
+        <text x="4" y={BY[2] + 15} class="head ink">整体（取较小）</text>
+        <rect x={BX} y={BY[0]} height="22" rx="3" class="bar" class:lim={bottleneck !== 'dec'} style="width: {cur.cp * SC}px" />
+        <rect x={BX} y={BY[1]} height="22" rx="3" class="bar" class:lim={bottleneck !== 'pre'} style="width: {cur.cd * SC}px" />
+        <rect x={BX} y={BY[2]} height="22" rx="3" class="bar total" style="width: {cur.g * SC}px" />
+        <text y={BY[0] + 15} class="val" style="transform: translateX({BX + cur.cp * SC + 6}px)">{f1(cur.cp)} rps</text>
+        <text y={BY[1] + 15} class="val" style="transform: translateX({BX + cur.cd * SC + 6}px)">{f1(cur.cd)} rps</text>
+        <text y={BY[2] + 15} class="val ink" style="transform: translateX({BX + cur.g * SC + 6}px)">{f1(cur.g)} rps</text>
+        <!-- 合并部署的参照线 -->
+        <line x1={BX + colo * SC} y1={BY[0] - 6} x2={BX + colo * SC} y2={BY[2] + 28} class="ref" />
+        <text x={BX + colo * SC + 5} y={BY[2] + 40} class="head">同样 {N} 张卡合并部署：{f1(colo)} rps</text>
+      </svg>
+    </DiagramWindow>
 
     <div class="readout">
       <div class="stat">

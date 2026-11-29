@@ -4,6 +4,7 @@ question: 把“读输入”和“逐词生成”放到两批不同的 GPU 上�
 takeaway: 预填充一次处理整段提示词，受算力限制；解码每步只算一个新 token，受显存带宽限制。两者在同一批卡上，长预填充会拖慢正在生成的请求，两种工作还只能共用一套卡数和并行方式。PD 分离让一组卡只做预填充、另一组只做解码：两种工作不再在同一批里互相拖慢，两边可以各自选卡数和并行方式，按“每张卡能接多少满足时延要求的请求”算，DistServe 在聊天任务的测试里是合并部署的 vLLM 的 2.0 到 4.6 倍。代价是每个请求做完预填充，要把整份 KV cache 搬到解码卡上，需要够快的链路；两边的比例要跟着负载调，比例不对时反而不如不拆。
 tags: [工程实现, 调度]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import PdSplit from '../../../components/widgets/PdSplit.svelte';
 import Predict from '../../../components/common/Predict.svelte';
 import PartLink from '../../../components/common/PartLink.astro';
@@ -32,7 +33,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 下面用图 1 的三个数做一个示意：8 张卡，拖动滑块决定几张做预填充、几张做解码。
 
-<PdSplit client:visible={{ rootMargin: "400px" }} />
+<Experiment id="phase-split">
+  <PdSplit client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 拆开以后，整体能接的请求数由慢的那一侧决定。拖到两头能看到，比例不对时（1 : 7 或 7 : 1），拆开反而不如合并部署：一侧忙不过来，另一侧的卡闲着。5 : 3 时两侧几乎一样快，是合并部署的 2.2 倍左右。这个最佳比例只对这个模型、这组长度和时延要求成立，输入变长，就要给预填充更多卡。
 

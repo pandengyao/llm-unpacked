@@ -77,7 +77,7 @@ $B$ 是按块内位置学的偏置。CSA 每条还要掺进前一块的 4 个 to
 
 ## 用在哪些模型里
 
-DeepSeek-V4-Pro 的 61 层里有 31 层 HCA：第 1、2 层都是 HCA，之后从第 3 层起 CSA、HCA 交替（config 的 `compress_ratios` 等于 128 的层；§4.2.1）。DeepSeek-V4-Flash（本站没有收录）的 43 层不一样：前两层只有滑动窗口，之后 CSA、HCA 交替，共 20 层 HCA。两个型号的 HCA 都是每 128 个 token 一条。ERNIE 5.5 Flash Preview 的 config 里有 37 层 `compress_ratios` = 128，`experimental_attention_variant` 写的是 dsv4_hybrid，看起来沿用了 V4 的 HCA（本站没有核对它的推理代码）；它没有 CSA 层，见它的模型页。
+DeepSeek-V4-Pro 的 61 层里有 31 层 HCA：第 1、2 层都是 HCA，之后从第 3 层起 CSA、HCA 交替（config 的 `compress_ratios` 等于 128 的层；§4.2.1）。DeepSeek-V4-Flash（本站没有收录）的 43 层不一样：前两层只有滑动窗口，之后 CSA、HCA 交替，共 20 层 HCA。两个型号的 HCA 都是每 128 个 token 一条。ERNIE 5.5 Flash Preview 的 37 个 HCA 层同样每 128 个 token 压成一条。其余 6 层用 MLA + DSA。[百度的 vLLM-ERNIE 实现](https://github.com/baidu/vLLM-ERNIE/blob/ba322a5634f91d3e6f96ae711df72ddaf3c38b6e/src/vllm_ernie/models/ernie5_5/nvidia/attention.py)复用了 DeepSeek V4 的 HCA 压缩器，并加上 ERNIE 的门控与 VHA。
 
 ## 换一个情境想想
 

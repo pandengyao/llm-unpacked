@@ -4,6 +4,7 @@ question: gpt-oss-120b 的 64 个 query 头只配 8 组 K、V，KV cache 只有�
 takeaway: 生成时每一步都要把用到的 KV cache 从显存读一遍，KV 头越多，缓存越大、能同时放的序列越少；上下文够长时，读缓存比读权重还慢。GQA 让几个 query 头共用一组 K、V，缓存是 MHA 的 组数 / 头数，代价是同组的头只能在同一套 key、value 里挑，效果掉多少取决于模型和怎么训；在 GQA 论文的大模型上，8 组的效果接近 MHA、速度接近 MQA。共用要在训练里学会：本页实测，不补训练直接取平均合并，模型严重退化。
 tags: [模型内部, 注意力]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import GqaHeads from '../../../components/widgets/GqaHeads.svelte';
 import GqaMerge from '../../../components/widgets/GqaMerge.svelte';
 import Predict from '../../../components/common/Predict.svelte';
@@ -27,7 +28,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 下面固定 Qwen3-0.6B 的 16 个 query 头、28 层、每头 128 维，只改 16 个 query 头分成几组（也就是存几组 K、V）。
 
-<GqaHeads client:visible={{ rootMargin: "400px" }} />
+<Experiment id="gqa-heads">
+  <GqaHeads client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 依次点几种组数能看到：组数每减半，缓存就减半，一张卡能同时放的序列翻倍。32K 是这个模型支持的最长上下文，这时哪怕只生成一条序列，8 组时每一步要读的字节里约四分之三是缓存（权重固定按 1.19 GB 算，是示意）。上下文短的时候不一样：一条序列时，大约 1 万个 token 以上缓存才比权重大。同时服务的序列越多、模型越小，这个分界点越早到。
 

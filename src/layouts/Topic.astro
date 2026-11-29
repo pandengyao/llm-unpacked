@@ -3,7 +3,7 @@
 // entry 为空时是“正在写”的占位页：只显示这一页要回答的问题、谁在用它、相关组件。
 import Base from './Base.astro';
 import Sidebar from '../components/common/Sidebar.astro';
-import PartCard from '../components/home/PartCard.astro';
+import RelatedTopics from '../components/common/RelatedTopics.astro';
 import Thumb from '../components/home/Thumb.astro';
 import { getCollection, getEntries } from 'astro:content';
 import { partById } from '../data/parts';
@@ -14,6 +14,10 @@ import { rich } from '../lib/rich';
 import { gists } from '../data/gists';
 import PrevNext from '../components/common/PrevNext.astro';
 import { essence, views } from '../data/essence';
+import { experiments, experimentAnchor, type ExperimentId } from '../data/experiments';
+import TopicEvidence from '../components/common/TopicEvidence.astro';
+import Connection from '../components/learning/Connection.astro';
+import { connectionIds, learningPaths } from '../data/learning';
 
 const { entry, partId, headings = [] } = Astro.props;
 const base = import.meta.env.BASE_URL;
@@ -32,16 +36,9 @@ const readyIds = new Set(readyList.map((e) => e.id));
 const usedBy = models.filter((m) => [...m.attention.parts, ...m.ffn.parts, ...m.position, ...m.extras].includes(partId));
 // 某个模型在这个组件上的说明；没有就不拿模型的整体介绍来凑
 const usedNote = (m: any) => partNote(m, partId, (layerPatterns as Record<string, string[]>)[m.id] ?? []);
-const outgoing = part.relations;
-const incoming = Object.values(partById)
-  // 反向关系：别的组件指向这一页。原句是站在对方那一页写的，needs / evolves_from 换个方向要改口，不能照搬
-  .flatMap((p) => p.relations.filter((r) => r.to === partId).map((r) => ({
-    to: p.id, type: r.type,
-    why: r.type === 'needs' ? `它要先懂这一页：${r.why}` : r.type === 'evolves_from' ? `从这一页演变而来：${r.why}` : r.why,
-  })))
-  .filter((r) => !outgoing.some((o) => o.to === r.to));
-// 接着看：写好的页排在前面，其余按关系顺序补齐
-const next = [...outgoing, ...incoming].sort((a, b) => Number(readyIds.has(b.to)) - Number(readyIds.has(a.to))).slice(0, 3);
+const firstExperiment = entry && (Object.keys(experiments) as ExperimentId[]).find((id) => experiments[id].topic === partId);
+const connection = connectionIds.find((id) => id === partId);
+const paths = learningPaths.filter((path) => path.steps.some((step) => 'topic' in step && step.topic === partId));
 const toc = headings.filter((h: any) => h.depth === 2);
 ---
 <Base title={title} description={question} section={section} toc={!!entry && toc.length > 0}>
@@ -63,6 +60,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
       <h1 set:html={rich(title)} />
       {subtitle && <p class="full-name">{subtitle}</p>}
       <p class="lead" set:html={rich(question)} />
+      {firstExperiment && <a class="experiment-jump" href={`#${experimentAnchor(firstExperiment)}`}>直接做实验</a>}
       {pre.length > 0 && (
         <p class="pre">先看：{pre.map((p: any, i: number) => (<>{i > 0 && '、'}<a href={`${base}${p.id.replace(/^zh\//, '')}/`}>{p.data.title}</a></>))}</p>
       )}
@@ -128,17 +126,15 @@ const toc = headings.filter((h: any) => h.depth === 2);
       </section>
     )}
 
-    {next.length > 0 && (
-      <section class="next">
-        <h2 class="label">接着看</h2>
-        {next.every((r) => !readyIds.has(r.to)) && <p class="next-note">下面几页的完整讲解也还没写，点进去能看到简短回答和模型里的数字；也可以去 <a href={`${base}models/`}>热门模型</a> 看看真实模型各自用了哪些组件。</p>}
-        <ul class="cards">
-          {next.map((r) => <li><PartCard id={r.to} ready={readyIds.has(r.to)} note={r.why} /></li>)}
-        </ul>
-      </section>
-    )}
+    {connection && <Connection id={connection} />}
+    <RelatedTopics part={part} ready={readyIds} />
+    {d && <TopicEvidence id={partId} />}
+    {d && paths.length > 0 && <nav class="path-links" aria-label="相关学习路径">
+      <span>放回知识脉络</span>
+      {paths.map((path) => <a href={`${base}paths/${path.id}/`}>{path.title}</a>)}
+    </nav>}
     {d && (
-      <p class="first-draft">这是初稿，发现讲错的地方欢迎 <a href="https://github.com/pandengyao/llm-unpacked/issues">在 GitHub 上指正</a>。</p>
+      <p class="article-feedback">发现内容有误？欢迎<a href="https://github.com/pandengyao/llm-unpacked/issues">在 GitHub 提交勘误</a>。</p>
     )}
     <PrevNext section={section} id={partId} />
   </main>
@@ -201,6 +197,8 @@ const toc = headings.filter((h: any) => h.depth === 2);
   @media (max-width: 75rem) { .inline-toc { display: block; } }
   .pre { font-size: 0.86rem; color: var(--soft); margin: 1rem 0 0; }
   .pre a { color: var(--brand); }
+  .experiment-jump { display: inline-block; margin-top: var(--space-3); color: var(--brand); font-size: 0.88rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--brand-line); text-underline-offset: 0.25em; }
+  .experiment-jump:hover { text-decoration-color: var(--brand); }
 
   .pending { display: grid; grid-template-columns: 17rem 1fr; gap: 2rem; align-items: center; padding: 1.75rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
   .p-thumb { display: block; padding: 0.75rem; border-radius: 12px; background: var(--bg); }
@@ -227,7 +225,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .t-text { margin: 0; font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--ink); }
 
   .used { margin-top: 3rem; }
-  .used .label, .next .label { font-size: 1.15rem; font-weight: 650; color: var(--ink); margin: 0 0 0.9rem; letter-spacing: 0; }
+  .used .label { font-size: 1.15rem; font-weight: 650; color: var(--ink); margin: 0 0 0.9rem; letter-spacing: 0; }
   .used ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
   .used li { border-bottom: 1px solid var(--line); }
   .used li > a, .used .rest { display: grid; grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr); gap: 1.25rem; padding: 0.75rem 0.25rem; font-size: 0.88rem; line-height: 1.65; }
@@ -238,12 +236,11 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .used .rest a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.2em; }
   .used .rest a:hover { text-decoration-color: var(--brand); }
 
-  .next { margin-top: 3rem; }
-  .next-note { margin: -0.25rem 0 0.9rem; font-size: 0.86rem; color: var(--soft); }
-  .next-note a { color: var(--brand); }
-  .first-draft { margin-top: 3rem; font-size: 0.82rem; color: var(--soft); }
-  .first-draft a { color: var(--soft); text-decoration: underline; }
-  .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+  .path-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin-block: var(--space-7); font-size: 0.88rem; }
+  .path-links span { color: var(--soft); }
+  .path-links a { color: var(--brand); }
+  .article-feedback { margin-top: 3rem; font-size: 0.82rem; color: var(--soft); }
+  .article-feedback a { color: var(--soft); text-decoration: underline; }
 
   .toc { font-size: 0.82rem; }
   .toc-title { padding-bottom: 0.25rem; font-weight: 600; color: var(--ink); margin: 0 0 0.6rem; }
@@ -255,7 +252,6 @@ const toc = headings.filter((h: any) => h.depth === 2);
     transition: transform var(--dur-2) var(--ease-move), height var(--dur-2) var(--ease-move), opacity var(--dur-2) var(--ease-out); }
   .toc :global(.toc-bar.jump) { transition: none; }
   @media (max-width: 38rem) {
-    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .used li > a, .used .rest { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
     .pending { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
     .p-thumb { max-width: 16rem; }

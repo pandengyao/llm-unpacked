@@ -4,6 +4,7 @@ question: 生成每个新词都要用到前文的 K、V，那 Q 为什么不用�
 takeaway: 前面的词看不到后面的词，所以一个词那一行的注意力算完就不会再变。之后每一步只有新词那一行要算，它要用自己的 q 和全部前文的 k、v。前文的 q 只在它们自己那一行用过一次，不用再存；k、v 每一步都要用，存下来就不必重算。KV cache 用显存换计算：每一步要算的从整个三角变成一行，代价是缓存随长度线性增长，每生成一个词都要把用到的缓存从显存里读一遍。
 tags: [工程实现, KV cache]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import KvSteps from '../../../components/widgets/KvSteps.svelte';
 import KvCalc from '../../../components/widgets/KvCalc.svelte';
 import Predict from '../../../components/common/Predict.svelte';
@@ -25,7 +26,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 先选“没有缓存”，点“下一步”一步步往下走。每一步模型都把整句从头算一遍，红框是和上一步一模一样的重复计算。
 
-<KvSteps client:visible={{ rootMargin: "400px" }} />
+<Experiment id="kv-reuse">
+  <KvSteps client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 再切到“有缓存”：停在同一步可以直接对比两种做法，也可以从“读提示词”开始再点一遍。每一步只剩最后一行要算：新词的 $q$ 和全部前文的 $k$ 打分，再按权重取前文的 $v$。前文的 $k$、$v$ 从缓存里读，打斜线；前几行的 $q$、打分和输出都变成虚线框，因为以后没有任何一行会再用到它们。
 
@@ -74,7 +77,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 下面打开时是 DeepSeek-V3、128K 上下文：8.6 GiB，对照组要 488 GiB。对照组是同样层数、同样头数，但每层都用普通多头注意力（每个头各存一份 K、V）的假想模型。换几个模型，拖动上下文长度，看总量和组成怎么变。
 
-<KvCalc client:visible={{ rootMargin: "400px" }} />
+<Experiment id="kv-memory">
+  <KvCalc client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 把几个模型都点一遍，能看到三条省缓存的路：
 

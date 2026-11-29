@@ -123,4 +123,8 @@
   .state { min-height: calc(1.7em * 3); margin: 0; font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; color: var(--text); }
   .state.bad { color: var(--c-bad-ink); }
   .state.good { color: var(--c-value-ink); }
+  @container (max-width: 26rem) {
+    .readout { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+    .state { min-height: 0; }
+  }
 </style>

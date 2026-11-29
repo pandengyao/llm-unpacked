@@ -4,6 +4,7 @@ question: vLLM 论文测得，以前的推理系统只有 20%–38% 的 KV cache
 takeaway: 一条请求最后会生成多长，开始时不知道。以前的推理系统按最长可能的长度给每条请求预留一整块连续显存，没写到的位置空着，别的请求也用不了；不同请求预留的大小不同，块与块之间还会留下碎片。vLLM 论文的测量里，这样只有 20.4%–38.2% 的 KV cache 显存真正存了 token。PagedAttention 借用操作系统的分页：把 KV cache 切成固定大小的块，用一张块表记录逻辑块在显存里的位置，用到多少分多少，每条请求最多浪费最后一块里没装满的几格；同样的块还能被多条序列共用。代价是注意力内核要按块表去取不连续的 K、V，论文测得这一步的内核慢 20%–26%，但能同时服务的请求多了，整体吞吐高 2–4 倍。
 tags: [工程实现, KV cache]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import PagedAlloc from '../../../components/widgets/PagedAlloc.svelte';
 import PagedTable from '../../../components/widgets/PagedTable.svelte';
 import Predict from '../../../components/common/Predict.svelte';
@@ -47,7 +48,9 @@ PagedAttention 的做法来自操作系统的虚拟内存：程序看到的是�
 - 请求看到的是连续的**逻辑块** 0、1、2…，它们实际放在哪个**物理块**，由一张**块表**（block table）记录。
 - 用到多少分多少：只有前面的块都装满了，才分配下一个物理块。
 
-<PagedTable client:visible={{ rootMargin: "400px" }} />
+<Experiment id="paged-blocks">
+  <PagedTable client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 这样，三种浪费里的两种直接没了。不再为将来的 token 预留，也就没有预留浪费；所有块大小相同，任何空着的块都能给任何请求用，也就没有外部碎片。剩下的只有每条请求最后一块里没装满的几格，最多 $B - 1$ 个 token。回到上面的分配图，块大小 16 时，同样的空间放下了 13 条请求。
 

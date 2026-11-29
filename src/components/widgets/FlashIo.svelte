@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // 分块实现到底少读写了多少：取决于一块 q 有多少行（Br），不取决于序列多长。
   // 口径（一个头、一次前向、BF16 每个数 2 字节；只保留主导项，不算 m、ℓ、掩码，也不算 L2 缓存命中）：
   // - 标准实现（FA1 附录 Algorithm 0）：S 写、读，P 写、读，共 4N²；Q、K、V 读、O 写，共 4Nd。
@@ -22,9 +23,13 @@
   const w = (x: number) => (x / MAX) * 100;
   const ticks = [0, 2, 4, 6, 8].map((g) => ({ pos: w(g * GiB), t: g === 0 ? '0' : `${g} GiB` }));
   let ratioText = $derived(r >= 1 ? `×${r.toFixed(r < 1.05 ? 2 : 1)}` : `1 / ${(1 / r).toFixed(1)}`);
+
+  function restoreDefaults() {
+    Br = 128;
+  }
 </script>
 
-<figure class="figure fio">
+<figure use:experimentReset={restoreDefaults} class="figure fio">
   <div class="figure-body">
     <div class="controls" role="radiogroup" aria-label="一块 q 有多少行">
       <span class="grp-label">一块 q 有几行（Br）</span>
@@ -32,6 +37,12 @@
         <button type="button" class="chip-btn" role="radio" aria-checked={Br === o} onclick={() => (Br = o)}>{o}</button>
       {/each}
     </div>
+
+    <ol class="kernel-flow" aria-label="分块实现处理一块 Q 的数据流">
+      <li><strong>显存 → 片上</strong><span>读入 {Br} 行 Q</span></li>
+      <li><strong>在片上算</strong><span>逐块从显存读 K、V，更新在线 softmax 的统计量和输出累积量</span></li>
+      <li><strong>片上 → 显存</strong><span>扫完整份 K、V 后写回这块 O</span></li>
+    </ol>
 
     <div class="chart" role="img" aria-label="一个头一次前向的显存读写：标准实现 {fmt(std)}，分块实现 {fmt(blk)}">
       <span class="name">标准实现</span>
@@ -57,7 +68,7 @@
     <div class="legend" aria-hidden="true">
       <span><i class="sw sw-std"></i>标准：S、P 写进显存再读回（4N²）</span>
       <span><i class="sw sw-kv"></i>分块：K、V 每个 q 块重读一遍</span>
-      <span><i class="sw sw-qo"></i>读 Q、K、V，写 O</span>
+      <span><i class="sw sw-qo"></i>标准读 Q、K、V、写 O；分块只读 Q、写 O</span>
     </div>
 
     <div class="readout">
@@ -93,6 +104,14 @@
 <style>
   .controls { display: flex; align-items: center; justify-content: center; gap: 0.4rem; margin-bottom: 1.3rem; flex-wrap: wrap; }
   .grp-label { font-size: 0.88rem; color: var(--soft); margin-right: 0.2rem; }
+
+  .kernel-flow { list-style: none; max-width: 44rem; margin: 0 auto var(--space-5); padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-2); }
+  .kernel-flow li { display: grid; align-content: start; gap: 0.2rem; border-top: 1px solid var(--line); padding-top: var(--space-2); font-size: 0.78rem; line-height: 1.5; color: var(--soft); }
+  .kernel-flow strong { font-weight: 650; color: var(--ink); }
+  @container (max-width: 30rem) {
+    .kernel-flow { grid-template-columns: minmax(0, 1fr); }
+    .kernel-flow li { grid-template-columns: 5.2rem minmax(0, 1fr); }
+  }
 
   .chart { max-width: 44rem; margin: 0 auto; display: grid; grid-template-columns: 6rem 1fr 6.5rem; column-gap: 0.9rem; row-gap: 0.15rem; align-items: center; }
   .name { font-size: 0.82rem; color: var(--soft); text-align: right; height: 2.4rem; line-height: 2.4rem; }

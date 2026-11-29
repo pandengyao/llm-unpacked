@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // MoE 路由的塌缩和偏置均衡（示意模拟）。和 scripts/moe-routing/collapse_sim.py 是同一套随机数、同一组参数，数字应一致。
   // 只保留一个机制：分到的 token 越多，专家“学得越好”、下一步打分越高（富者越富）。
   // - 8 个专家，每个 token 选 2 个；每步 256 个 token，训练 300 步。
@@ -58,9 +59,15 @@
   const W = 260, H = 56, MAXR = 4;
   let line = $derived(res.hist.map((v, s) => `${s === 0 ? 'M' : 'L'} ${((s / (STEPS - 1)) * W).toFixed(1)} ${(H - (Math.min(v, MAXR) / MAXR) * H).toFixed(1)}`).join(' '));
   const fmtG = (g: number) => (g === 0 ? '0（不加偏置）' : String(g));
+
+  function restoreDefaults() {
+    gi = 0;
+    prevG = 0;
+    dragging = false;
+  }
 </script>
 
-<figure class="figure mrb" class:dragging>
+<figure use:experimentReset={restoreDefaults} class="figure mrb" class:dragging>
   <div class="figure-body">
     <div class="controls">
       <div class="slider">

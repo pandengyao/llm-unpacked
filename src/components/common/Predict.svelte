@@ -26,7 +26,7 @@
 <section class="predict" aria-labelledby="p-{id}" bind:this={box}>
   <p class="mark">{s.predictPrompt}</p>
   <p class="prompt" id="p-{id}">{prompt}</p>
-  <div class="options" style="--n: {options.length === 4 ? 2 : options.length}" role="radiogroup" aria-labelledby="p-{id}">
+  <div class="options" style="--n: {options.length === 4 ? 2 : options.length}" role="radiogroup" aria-labelledby="p-{id}" data-radio-commit="explicit">
     {#each options as opt, i}
       <button
         type="button"

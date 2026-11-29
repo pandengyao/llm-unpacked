@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { unified } from '@astrojs/markdown-remark';
 import rehypeSqrt from './src/lib/rehype-sqrt.mjs';
+import rehypeArxiv from './src/lib/rehype-arxiv.mjs';
 
 // 部署在 https://pandengyao.github.io/llm-unpacked/ ，所有站内链接都要带 base。
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
   markdown: {
     processor: unified({
       remarkPlugins: [remarkMath],
-      rehypePlugins: [rehypeKatex, rehypeSqrt],
+      rehypePlugins: [rehypeKatex, rehypeSqrt, rehypeArxiv],
     }),
     shikiConfig: { theme: 'github-dark-default' },
   },

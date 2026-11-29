@@ -4,6 +4,7 @@ question: DeepSeek-V3 每层只给每个 token 存 576 个数，128 个头的 K�
 takeaway: MLA 解决的是 KV cache 太大：DeepSeek-V3 若用 128 头的 MHA，每层每个 token 要存 32,768 个数。它只存一个 512 维的压缩向量，各头的 K、V 都由它乘一个展开矩阵得到；生成时利用矩阵乘法的结合律，把“展开 K”并进 q 那一侧、“展开 V”并进输出那一侧，直接拿压缩向量打分和取回，不用真的重建 128 个头的 K、V。RoPE 的旋转夹在 q 和展开矩阵中间，会让这一步合并失效，所以位置信息另走一条 64 维、所有头共用的 key。代价是每步的乘加比 MHA 多几倍，换来要读的缓存少到约 1/57。
 tags: [模型内部, 注意力]
 ---
+import Experiment from '../../../components/common/Experiment.astro';
 import MlaCost from '../../../components/widgets/MlaCost.svelte';
 import Predict from '../../../components/common/Predict.svelte';
 import PartLink from '../../../components/common/PartLink.astro';
@@ -26,7 +27,9 @@ DeepSeek-V3 实际每层每个 token 只存 576 个数，128K 时约 8.58 GiB（
 
 下面固定 DeepSeek-V3 的维度，三行是三种做法。拖动前文长度，看左边的缓存和右边“生成一步”的计算各怎么变。
 
-<MlaCost client:visible={{ rootMargin: "400px" }} />
+<Experiment id="mla-cost">
+  <MlaCost client:visible={{ rootMargin: "400px" }} />
+</Experiment>
 
 “只存压缩向量”那一行的缓存和 MLA 一样小，计算却随前文长度直线上涨：前文 128K 时，一层生成一步要约 2.2 万亿次乘加，是吸收以后的约 120 倍。这条路用计算换显存，换得很亏。MLA 没有改存什么，改的是怎么算。
 

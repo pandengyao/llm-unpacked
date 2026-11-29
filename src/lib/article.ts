@@ -1,6 +1,6 @@
 // 给 MDX 的静态输出补上键盘可操作的阅读工具，保留原有标题、公式和代码文本。
 export function enhanceArticle(article: HTMLElement) {
-  article.querySelectorAll<HTMLHeadingElement>(':is(h2[id], h3[id]):not(astro-island *)').forEach((heading) => {
+  article.querySelectorAll<HTMLHeadingElement>(':is(h2[id], h3[id]):not(astro-island *, [data-experiment] *)').forEach((heading) => {
     const link = document.createElement('a');
     link.className = 'heading-link';
     link.href = '#' + encodeURIComponent(heading.id);
@@ -19,8 +19,28 @@ export function enhanceArticle(article: HTMLElement) {
     setScrollFocus(scroll);
   });
 
-  article.querySelectorAll<HTMLElement>('.katex-display:not(astro-island *)').forEach((formula) => {
-    setScrollFocus(formula);
+  article.querySelectorAll<HTMLElement>('.katex-display:not(astro-island *), [data-diagram-window]').forEach(setScrollFocus);
+  article.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+    const radio = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>('button[role="radio"]') : null;
+    const group = radio?.closest('[role="radiogroup"]');
+    if (!radio || !group || radio.closest('astro-island[ssr]')) return;
+
+    const choices = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')].filter((choice) =>
+      choice.closest('[role="radiogroup"]') === group &&
+      !choice.matches(':disabled, [aria-disabled="true"]') &&
+      !choice.closest('[hidden], [aria-hidden="true"], [inert]') &&
+      choice.getClientRects().length > 0,
+    );
+    const current = choices.indexOf(radio);
+    if (current < 0) return;
+    const shift = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+    const index = key === 'Home' ? 0 : key === 'End' ? choices.length - 1 : (current + shift + choices.length) % choices.length;
+    event.preventDefault();
+    choices[index].focus();
+    if (!group.matches('[data-radio-commit="explicit"]')) choices[index].click();
   });
 
   article.querySelectorAll<HTMLPreElement>('pre:not(astro-island pre)').forEach((block) => {

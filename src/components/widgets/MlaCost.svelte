@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // MLA：同一个 DeepSeek-V3，三种做法在“存多少”和“生成一步算多少”上各付多少代价。只改一个量：上下文长度。
   // - MHA：每个头各存 K、V（对照组，口径同 src/data/kv.ts：128 头，K、V 各 128 维，DeepSeek-V2 论文表 1）。
   // - 只存压缩向量、每步展开：缓存和 MLA 一样小，但每生成一步都要把前文每个 token 的 c 乘回 128 个头的 K、V。
@@ -36,9 +37,15 @@
   let ratioCache = $derived(cache(rows[0], T) / cache(rows[2], T));
   let naiveOverMla = $derived(rows[1].step(T) / rows[2].step(T));
   let mlaOverMha = $derived(rows[2].step(T) / rows[0].step(T));
+
+  function restoreDefaults() {
+    li = 7;
+    pick = 'naive';
+    dragging = false;
+  }
 </script>
 
-<figure class="figure mla" class:dragging>
+<figure use:experimentReset={restoreDefaults} class="figure mla" class:dragging>
   <div class="figure-body">
     <div class="slider">
       <label class="lab" for="mla-len">前文长度</label>

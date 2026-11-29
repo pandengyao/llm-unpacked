@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // 为什么 q、k、v 要各有一个投影：在真实模型上比较“同一个向量当 q 和 k”和“q、k 各有自己的投影”。
   // 数据是真的（scripts/attention/attn_export.py）：Qwen3-0.6B-Base，句子“我昨天在书店买了一本小说”，看最后一个词“小说”给前面每个词多少权重。
   // 句子前面加了一个 <|endoftext|> 当开头（Qwen3 预训练时文档之间的分隔符）：第 4 层起很多权重落在它身上（sink），单独画成斜线柱。
@@ -29,9 +30,15 @@
     mode = m; li = i;
     if (!same) note = modeChanged ? 'mode' : 'layer';
   }
+
+  function restoreDefaults() {
+    mode = 'raw';
+    li = 2;
+    note = '';
+  }
 </script>
 
-<figure class="figure qkv">
+<figure use:experimentReset={restoreDefaults} class="figure qkv">
   <div class="figure-body">
     <div class="pick">
       <div class="group" role="radiogroup" aria-label="打分方式">

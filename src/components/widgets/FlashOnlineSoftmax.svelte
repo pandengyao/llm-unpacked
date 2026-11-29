@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { experimentReset } from '../../lib/experiment-reset';
   // 分块在线 softmax：一行 8 个分数，切成 1/2/4/8 块，逐块合并。
   // 数值和 scripts/flash-attention/block_merge.py 一致（float64）。
   // 想让人看到的两件事：
@@ -63,9 +64,13 @@
   const gx = (x: number) => PAD + (x / XMAX) * (PX - PAD * 2);
   const gy = (y: number) => PY - PAD - (y / YMAX) * (PY - PAD * 2);
   let path = $derived(steps.map((s, i) => `${i ? 'L' : 'M'} ${gx(s.O[0]).toFixed(1)} ${gy(s.O[1]).toFixed(1)}`).join(' '));
+
+  function restoreDefaults() {
+    k = 2;
+  }
 </script>
 
-<figure class="figure fo">
+<figure use:experimentReset={restoreDefaults} class="figure fo">
   <div class="figure-body">
     <div class="controls" role="radiogroup" aria-label="这批分数切成几块">
       <span class="grp-label">一行 {N} 个分数，切成</span>
