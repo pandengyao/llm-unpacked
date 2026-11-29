@@ -1,0 +1,29 @@
+---
+const rows = [
+  { name: '只用字节', vocab: 256, tokens: 84990 },
+  { name: 'GPT-2', vocab: 50257, tokens: 60515 },
+  { name: 'Qwen3', vocab: 151643, tokens: 19507 },
+];
+const number = (n: number) => n.toLocaleString('en-US');
+---
+<figure class="corpus">
+  <header><strong>同一份中文语料</strong><span>28,330 个汉字 · 84,990 字节</span></header>
+  <div class="chart">
+    <div class="axis"><span></span><b>词表大小</b><b>序列长度</b></div>
+    {rows.map(row => <div class="row">
+      <strong>{row.name}</strong>
+      <div><span>{number(row.vocab)} 词条</span><i class="track"><i style={'width:'+ row.vocab/151643*100+'%'}></i></i></div>
+      <div><span>{number(row.tokens)} token</span><i class="track count"><i style={'width:'+ row.tokens/84990*100+'%'}></i></i><small>{(row.tokens/28330).toFixed(2)} token／字</small></div>
+    </div>)}
+  </div>
+  <figcaption>每列从零开始，列内用同一尺度。GPT-2 的词条数包含结束符，Qwen3 列出普通词条。语料为本站汉字快照，约 83.0 KiB。</figcaption>
+</figure>
+<style>
+  .corpus { margin:1rem 0 1.5rem; border:1px solid var(--rule); border-radius:var(--r-lg); background:var(--surface); overflow:hidden; font:.87rem/1.5 var(--font-ui); }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:.25rem 1rem; flex-wrap:wrap; padding:1.1rem 1.25rem .6rem; } header strong { font-size:1.15rem; } header span,small,figcaption { color:var(--soft); font-size:.76rem; }
+  .chart { padding:.5rem clamp(.75rem,2vw,1.5rem); }
+  .axis,.row { display:grid; grid-template-columns:minmax(4rem,.5fr) 1fr 1fr; gap:clamp(.5rem,2vw,1.5rem); align-items:baseline; }
+  .axis { color:var(--soft); font-size:.77rem; } .row { border-top:1px solid var(--line); padding:.7rem 0; font-variant-numeric:tabular-nums; } .axis { padding-bottom:.4rem; }
+  .track,.track i { display:block; border-radius:2px; height:.52rem; } .track { background:var(--fig-fill); margin:.35rem 0; } .track i { min-width:1px; background:var(--fig-soft); } .count i { background:var(--fig-ink); }
+  figcaption { border-top:1px solid var(--line); background:var(--bg); padding:.7rem 1.2rem; }
+</style>
