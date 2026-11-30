@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { createQwen, createWordPiece } from '../../src/components/widgets/tokenizer/encode.ts';
-import { buildTrace, hexBytes } from '../../src/components/widgets/tokenizer/trace.ts';
+import { buildTrace, hexBytes, label } from '../../src/components/widgets/tokenizer/trace.ts';
 
 const read = path => readFileSync(new URL(path, import.meta.url));
 const parseAsset = name => JSON.parse(gunzipSync(read('../../public/tokenizer-data/' + name + '.json.gz')));
@@ -38,5 +38,29 @@ test('Static presets match the same official results shown by free input', () =>
     assert.deepEqual(frames.at(-1).pieces.map(p => p.hex), expected.hex, input);
     assert.deepEqual(sample.segments, qwen(input).sample.segments, input);
     assert.deepEqual(spans, expected.wordpieces, input);
+  }
+});
+
+test('Aligned character and token lanes fit common presets without losing split-character links', async () => {
+  const { mapLayout } = await import('../../src/components/widgets/tokenizer/map-layout.ts');
+  const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+  for (const input of ['大语言模型','模型42，启动！','Hello, 世界! 👋',"Tokenization isn't trivial.",'龘','']) {
+    const { sample, ids, rules } = qwen(input);
+    const tokens = buildTrace(sample,rules,ids).frames.at(-1).pieces.map(p => ({ ...p, text: label(p.hex) }));
+    let offset = 0;
+    const units = [...segmenter.segment(sample.text)].map(({ segment }) => {
+      const start = offset;
+      offset += Buffer.byteLength(segment);
+      return { start, end:offset, text:segment };
+    });
+    const map = mapLayout(units,tokens);
+    assert.ok(map.minimum < 690, input);
+    assert.equal(map.columns.match(/minmax/g)?.length ?? 0, offset);
+    assert.equal(new Set(map.links.map(l => l.index)).size, tokens.length);
+    if (input==='大语言模型') {
+      const wide = mapLayout(units, tokens, 750);
+      assert.equal(new Set(wide.columns.split(' ')).size, 1, 'short phrase should keep an equal byte scale');
+    }
+    if (input==='龘') assert.equal(map.links.length, 2);
   }
 });

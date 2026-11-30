@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { mapLayout } from './map-layout';
   import { onMount, tick } from 'svelte';
-  import { bytes, formatBytes, lesson, presets, presetResult, type Result } from './tutorial';
+  import { bytes, formatBytes, lesson, pieceTone, showResult, presets, presetResult, type Result } from './tutorial';
 
   let text = $state($lesson.result.input);
   let ready = $state(false);
@@ -11,11 +12,16 @@
   let pending = $state(false);
   let detail: HTMLDetailsElement;
   let ruler: HTMLDivElement;
-  const octets = $derived(Array.from(encoder.encode(result.sample.text), b => b.toString(16).toUpperCase().padStart(2, '0')));
-  let result = $derived($lesson.result);
-  let token = $derived(result.tokens[$lesson.selected]);
+  let chart: HTMLDivElement;
+  let chartWidth = $state(0);
+  let hovered = $state(-1);
   const encoder = new TextEncoder();
   const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
+  const result = $derived($lesson.result);
+  const token = $derived(result.tokens[$lesson.selected]);
+  const highlighted = $derived(result.tokens[hovered] ?? token);
+  const octets = $derived(Array.from(encoder.encode(result.sample.text), b => b.toString(16).toUpperCase().padStart(2, '0')));
+  const extent = $derived(octets.length);
   let units = $derived.by(() => {
     let start = 0;
     const text = result.sample.text;
@@ -28,17 +34,25 @@
     });
   });
 
+  const map = $derived(mapLayout(units, result.tokens, Math.max(0, chartWidth - 6)));
+
   onMount(() => {
     ready = true;
-    return () => worker?.terminate();
+    let appliedRevision = $lesson.revision;
+    const unsubscribe = lesson.subscribe(state => {
+      if (state.revision === appliedRevision) return;
+      appliedRevision = state.revision;
+      revision++;
+      text = state.result.input;
+      pending = false;
+      status = '';
+      hovered = -1;
+      if (chart) chart.scrollLeft = 0;
+      if (detail) detail.open = false;
+    });
+    return () => { unsubscribe(); worker?.terminate(); };
   });
 
-  function apply(next: Result) {
-    pending = false;
-    status = `${next.tokens.length} 个 token`;
-    lesson.set({ result: next, selected: -1, revision });
-    if (detail) detail.open = false;
-  }
   function inputChanged() {
     revision++;
     pending = false;
@@ -53,7 +67,7 @@
       return;
     }
     const preset = presetResult(input);
-    if (preset) { apply(preset); return; }
+    if (preset) { showResult(preset); return; }
 
     pending = true;
     status = '正在分词 · 下方为上次结果';
@@ -62,7 +76,7 @@
         worker = new Worker(new URL('./tokenizer.worker.ts', import.meta.url), { type: 'module' });
         worker.onmessage = ({data}) => {
           if (data.revision !== revision) return;
-          if (data.result) apply(data.result);
+          if (data.result) showResult(data.result);
           else failed();
         };
         worker.onerror = failed;
@@ -89,18 +103,19 @@
   }
 </script>
 
-<section id="tokenizer-workbench" aria-labelledby="workbench-title">
-  <h2 id="workbench-title">试着切一段文字</h2>
-  <p class="intro">改几个字，或点一个片段看它占了哪些字节。</p>
+<section id="tokenizer-workbench" aria-label="交互分词实验">
   <form onsubmit={event => { event.preventDefault(); if (!composing) run(text); }}>
-    <label for="tokenizer-input">输入文本</label>
+    <div class="form-meta">
+      <label for="tokenizer-input">输入文本</label>
+      <small class="feedback" class:quiet={!status} role="status">{status || ($lesson.revision ? result.tokens.length+' 个 token' : '')}</small>
+    </div>
     <div class="input-row">
       <input id="tokenizer-input" type="text" bind:value={text} spellcheck="false" autocomplete="off"
         disabled={!ready} oninput={inputChanged} oncompositionstart={() => composing=true}
         oncompositionend={() => composing=false} onkeydown={event => {
           if (event.key === 'Enter' && (event.isComposing || composing)) event.preventDefault();
         }} />
-      <button class="submit" type="submit" disabled={!ready}>分词</button>
+      <button class="submit" type="submit" disabled={!ready}>分词 <span aria-hidden="true">→</span></button>
     </div>
   </form>
   <div class="presets" role="group" aria-label="试用预设">
@@ -109,32 +124,42 @@
         disabled={!ready} onclick={() => run(preset.input)}>{preset.label}</button>
     {/each}
   </div>
-  <div class="readout">
+  <div class="readout" aria-busy={pending}>
     <div class="result-heading">
-      <span>Qwen3 · <b>{result.tokens.length}</b> 个 token</span>
-      <small role="status">{status}</small>
+      <h2><strong>{units.length}</strong> 个字符 <span aria-hidden="true">→</span> <strong>{result.tokens.length}</strong> 个 token</h2>
+      <small>Qwen3 · BPE</small>
     </div>
-    <div class="original" aria-label="分词结果对应的原文">
-      {#each units as unit}<span class:active={token && unit.start < token.end && unit.end > token.start}>{display(unit.text)}</span>{/each}
-    </div>
+    {#if extent}
+      <div class="map-scroll" bind:this={chart} bind:clientWidth={chartWidth} role="region" aria-label="字符到 token 的映射，长图可横向滚动" tabindex="0">
+        <div class="map" class:dense={units.length>18} style:--columns={map.columns} style:min-width={map.minimum+'px'}>
+          <div class="original" aria-label="分词结果对应的原文">
+            {#each units as u}<span style:grid-column={'span '+(u.end-u.start)} class:active={highlighted && u.start < highlighted.end && u.end > highlighted.start}>{display(u.text)}</span>{/each}
+          </div>
+          <svg class="threads" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true">
+            {#each map.links as link}<path d={link.d} class:lit={highlighted===result.tokens[link.index]} />{/each}
+          </svg>
+          <div class="token-result" role="group" aria-label="选择 token 查看字节">
+            {#each result.tokens as part,i}
+              {@const boundary = i>0 && part.segment!==result.tokens[i-1].segment}
+              <button type="button" aria-pressed={i===$lesson.selected} disabled={!ready} onclick={() => pick(i)}
+                onpointerenter={e => { if (e.pointerType==='mouse') hovered=i; }} onpointerleave={() => hovered=-1}
+                class:cut={boundary} aria-label={(boundary ? '预切分边界后，' : '')+part.text+'，ID '+part.id}
+                style:grid-column={'span '+(part.end-part.start)} style:--tone={pieceTone(result.tokens,i)}>
+                <b>{part.text}</b><code>{part.id}</code>
+              </button>
+            {/each}
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span>色块为 token · 下方为 ID</span>{#if chartWidth && map.minimum>chartWidth-6}<span>横滑看完整序列 →</span>{/if}<span>{result.sample.segments.length>1 ? '虚线为预切分边界' : '点色块查看字节'}</span></div>
+    {:else}<p class="intro">输入为空。</p>{/if}
     {#if result.input!==result.sample.text}<small class="normalized">字节范围以 NFC 规范化后的文本为准。</small>{/if}
-    <div class="token-result" role="group" aria-label="选择 token 查看字节">
-      {#each result.tokens as part,i}
-        {@const boundary = i>0 && part.segment!==result.tokens[i-1].segment}
-        <button type="button" aria-pressed={i===$lesson.selected} disabled={!ready} onclick={() => pick(i)}
-          class:cut={boundary} aria-label={(boundary ? '预切分边界后，' : '')+part.text+'，ID '+part.id}
-          style:--tone={'var(--c-obj-'+(part.segment%4+1)+')'}>
-          <b>{part.text}</b><code>{part.id}</code>
-        </button>
-      {/each}
-    </div>
-    {#if result.tokens.length===0}<p class="intro">输入为空。</p>{/if}
-    {#if result.sample.segments.length > 1}<small class="legend">虚线为正则预切分边界 · ␣ 表示空格</small>{/if}
     {#if result.input==='Hello, 世界! 👋'}
       <button class="related" type="button" disabled={!ready} onclick={() => run('👋')}>单独切一下 👋</button>
     {/if}
     <details class="inspect" bind:this={detail} data-instant>
       <summary>Token 字节详情</summary>
+      <p class="unit-note">{graphemes ? '字符按显示字素计，一个字素可含多个 Unicode 码点。' : '此浏览器按 Unicode 码点计数。'}图上位置按字节对齐，格宽为标签留出空间。</p>
       {#if token}
         <dl>
           <div><dt>Token ID</dt><dd>{token.id}</dd></div>
@@ -160,44 +185,64 @@
 </section>
 
 <style>
-  section { border:1px solid var(--rule); border-radius:var(--r-lg); background:var(--surface); color:var(--ink);
-    margin:0 0 1.1rem; padding:clamp(.8rem,2.4vw,1.3rem); font:.88rem/1.5 var(--font-ui); min-width:0; }
-  h2 { margin:0; font:650 1.25rem/1.3 var(--font-display); }
-  .intro { margin:.2rem 0 .55rem; color:var(--soft); font-size:.85rem; }
-  label { display:block; margin-bottom:.24rem; font-weight:650; font-size:.79rem; }
-  .input-row { display:flex; gap:.4rem; }
-  input,button,summary { min-height:44px; font:inherit; }
-  input,button { color:var(--ink); border:1px solid var(--rule); border-radius:var(--r-sm); background:var(--bg); }
-  input { min-width:0; flex:1; padding:.4rem .65rem; font-size:1rem; }
-  button { min-width:44px; cursor:pointer; padding:.35rem .62rem; }
+  section { background:var(--surface); min-width:0; color:var(--ink); font:.9rem/1.5 var(--font-ui);
+    border:1px solid var(--line); border-radius:var(--r-lg); overflow:hidden; position:relative; }
+  form,.presets,.readout { padding-inline:var(--tk-pad); }
+  form { padding-top:var(--tk-pad); }
+  label,.legend,small,dt { font:.77rem/1.5 var(--font-ui); color:var(--soft); }
+  .form-meta { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; margin-bottom:.38rem; }
+  label { flex:none; }
+  .input-row { display:flex; gap:.5rem; align-items:center; border-bottom:1px solid var(--rule); padding-bottom:.6rem; }
+  .input-row:focus-within { border-color:var(--brand); }
+  input { min-width:0; flex:1; border:0; background:transparent; color:inherit; min-height:44px;
+    font:550 clamp(1.15rem,2.4vw,1.65rem)/1.4 var(--font-ui); }
+  button { color:var(--ink); min-height:44px; min-width:44px; cursor:pointer; border:0; background:transparent; font:inherit; }
   button:disabled { cursor:default; }
-  .submit { color:var(--surface); background:var(--brand); border-color:var(--brand); padding-inline:.95rem; font-weight:650; }
-  .presets { display:flex; gap:.35rem; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; padding:.55rem 2px .45rem; }
-  .presets button { flex:none; font-size:.81rem; background:var(--surface); }
-  button[aria-pressed=true] { border-color:var(--brand); background:var(--brand-wash); }
-  .readout { border-top:1px solid var(--line); margin-top:.25rem; padding-top:.55rem; }
-  .result-heading { display:flex; align-items:center; gap:.35rem .8rem; flex-wrap:wrap; font-weight:600; }
-  .result-heading b { font-family:var(--font-code); }
-  small { color:var(--soft); font-size:.75rem; font-weight:400; }
-  .original { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); font:.88rem/1.75 var(--font-ui); }
-  .original .active { text-decoration:underline 2px var(--fig-ink); text-underline-offset:.18em; }
-  .token-result { display:flex; align-items:stretch; flex-wrap:wrap; gap:.32rem; margin:.35rem 0; }
-  .token-result button { display:grid; place-items:center; align-content:center; gap:1px; min-width:3rem; max-width:100%;
-    background:color-mix(in srgb,var(--tone) 12%,var(--surface)); border-color:color-mix(in srgb,var(--tone) 65%,var(--surface)); }
-  .token-result b { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.2; }
-  .token-result code { font:.7rem var(--font-code); color:var(--soft); }
-  .token-result button[aria-pressed=true] { border-color:var(--fig-ink); box-shadow:inset 0 0 0 1px var(--fig-ink); }
-  .token-result .cut { position:relative; margin-inline-start:.3rem; }
-  .cut::before { content:''; position:absolute; inset-block:0; left:-.35rem; border-left:2px dashed var(--fig-soft); }
-  .legend { display:block; }
-  .related { margin-top:.4rem; }
-  .inspect { margin-top:.25rem; }
-  .byte-ruler { position:relative; display:flex; gap:.15rem; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; padding:2px; }
-  .byte { border:1px solid var(--line); border-radius:3px; padding:.22rem .3rem; font:.74rem var(--font-code); color:var(--soft); }
-  .byte.active { border-color:var(--fig-ink); color:var(--ink); font-weight:700; }
-  summary { display:list-item; line-height:44px; width:fit-content; color:var(--brand); cursor:pointer; }
-  dl { display:flex; gap:.45rem 1.25rem; flex-wrap:wrap; margin:0 0 .3rem; }
-  dt { color:var(--soft); font-size:.74rem; }
-  dd { margin:0; font:.85rem var(--font-code); overflow-wrap:anywhere; }
+  .submit { border-radius:var(--r-sm); padding:0 1rem; color:var(--surface); background:var(--brand); font-weight:600; }
+  .submit span { margin-inline-start:.4rem; }
+  .presets { display:flex; align-items:center; gap:.2rem; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; padding-block:.35rem; }
+  .presets button { flex:none; padding:0 .66rem; position:relative; isolation:isolate; color:var(--soft); font-size:.8rem; }
+  .presets button::before { content:''; position:absolute; inset:7px 0; border-radius:5rem; z-index:-1; }
+  .presets button[aria-pressed=true] { color:var(--brand); }
+  .presets button[aria-pressed=true]::before { background:var(--brand-wash); }
+  .readout { background:var(--diagram-bg); border-top:1px solid var(--line); padding-block:clamp(1rem,2.4vw,1.7rem) .25rem; }
+  .result-heading,.legend { display:flex; align-items:baseline; justify-content:space-between; gap:.5rem; }
+  h2 { margin:0; font:500 clamp(.86rem,1.5vw,1.05rem)/1.4 var(--font-ui); }
+  h2 strong { font:600 clamp(1.7rem,3vw,2.4rem)/1 var(--font-display); font-variant-numeric:tabular-nums; }
+  h2 span { color:var(--fig-soft); padding-inline:.2rem; }
+  .result-heading small { white-space:nowrap; font-family:var(--font-code); }
+  .map-scroll { overflow:auto; scrollbar-width:thin; overscroll-behavior-inline:contain; padding:4px 3px 5px; margin-block:.85rem .4rem; }
+  .map { width:100%; }
+  .original,.token-result { display:grid; grid-template-columns:var(--columns); }
+  .original span { text-align:center; white-space:pre-wrap; overflow-wrap:anywhere; margin-inline:2px; padding:.4rem 0;
+    border-bottom:1px solid var(--fig-line); font:550 clamp(1.3rem,2.4vw,1.85rem)/1.35 var(--font-serif); }
+  .dense .original span { font-size:1.13rem; }
+  .original .active { border-color:var(--ink); background:var(--fig-fill); }
+  .threads { display:block; width:100%; height:26px; overflow:visible; }
+  .threads path { fill:none; stroke:color-mix(in srgb,var(--fig-soft) 62%,var(--surface)); stroke-width:1.35; vector-effect:non-scaling-stroke; }
+  .threads .lit { stroke:var(--fig-ink); stroke-width:2; }
+  .token-result button { position:relative; margin-inline:3px; padding:.55rem .15rem; display:grid; align-content:center; justify-items:center;
+    background:color-mix(in srgb,var(--tone) 11%,var(--surface)); border:1px solid color-mix(in srgb,var(--tone) 43%,var(--surface)); border-radius:var(--r-sm); }
+  .token-result b { font:600 clamp(1.05rem,2vw,1.5rem)/1.3 var(--font-ui); overflow-wrap:anywhere; white-space:pre-wrap; }
+  .token-result code { margin-top:.22rem; padding:0; background:none; font:.77rem/1.35 var(--font-code); color:var(--text); }
+  .token-result button[aria-pressed=true] { outline:2px solid var(--fig-ink); outline-offset:-2px; }
+  .cut::before { content:''; position:absolute; inset-block:-4px; left:-5px; border-left:1.5px dashed var(--fig-ink); }
+  .legend { flex-wrap:wrap; gap:0 .75rem; }
+  .inspect { margin-top:.55rem; border-top:1px solid var(--line); }
+  summary { display:list-item; min-height:44px; line-height:44px; width:fit-content; color:var(--brand); font-size:.81rem; cursor:pointer; }
+  .unit-note { margin:0 0 .55rem; font-size:.78rem; color:var(--soft); }
+  .related { padding:0 .6rem; color:var(--brand); text-decoration:underline; text-underline-offset:.17rem; }
+  .byte-ruler { position:relative; display:flex; gap:.15rem; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; padding:2px 2px .7rem; }
+  .byte { border-bottom:2px solid var(--line); padding:.22rem .3rem; font:.78rem var(--font-code); color:var(--soft); }
+  .byte.active { border-color:var(--fig-ink); color:var(--ink); background:var(--fig-fill); }
+  dl { display:flex; gap:.45rem 1.25rem; flex-wrap:wrap; margin:0 0 .5rem; }
+  dd { margin:.2rem 0; font:.85rem var(--font-code); overflow-wrap:anywhere; }
   dl > div { max-width:100%; }
+  .feedback:not(.quiet) { text-align:right; color:var(--text); }
+  .quiet { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  noscript { display:block; padding-inline:var(--tk-pad); }
+  @media(hover:hover) {
+    .presets button:hover::before { background:var(--fig-fill); }
+    .token-result button:hover { border-color:var(--fig-soft); }
+  }
 </style>

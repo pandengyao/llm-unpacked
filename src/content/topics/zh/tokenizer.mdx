@@ -7,6 +7,7 @@ tags: [模型内部, 输入]
 import '../../../components/widgets/tokenizer/tokenizer-page.css';
 import TutorialReplay from '../../../components/widgets/tokenizer/TutorialReplay.svelte';
 import TutorialComparison from '../../../components/widgets/tokenizer/TutorialComparison.svelte';
+import ContextStudy from '../../../components/widgets/tokenizer/ContextStudy.svelte';
 import TutorialLookup from '../../../components/widgets/tokenizer/TutorialLookup.svelte';
 import TutorialQuiz from '../../../components/widgets/tokenizer/TutorialQuiz.svelte';
 import BpeLesson from '../../../components/widgets/tokenizer/BpeLesson.svelte';
@@ -50,6 +51,10 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 </details>
 
+## 上下文变了，边界会变吗？
+
+<ContextStudy client:load />
+
 ## 同一串文字，模型要读几行
 
 点一个 token，看它查哪一行、排在序列第几位。
@@ -80,7 +85,7 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 ## 词表变大，序列能缩短多少
 
-<Predict client:visible={{ rootMargin: "400px" }}
+<Predict client:load
   prompt="用 Qwen3 切本站讲解里的汉字，平均每个汉字占几个 token？"
   options={["1 个，每个字占一格", "2～3 个，每个字拆成几段", "不到 1 个，常见组合共用一格"]}
   answer={2} explain="这份语料平均每字 0.69 个 token。“语言”和“模型”都能合成一个。换一个词表，结果会变。" />
@@ -143,7 +148,7 @@ ByT5 直接在 UTF-8 字节上训练 Transformer，在拼写和噪声任务上�
 
 ### 换一个情境想想
 
-<Predict client:visible={{ rootMargin: "400px" }}
+<Predict client:load
   prompt="词表从 5 万扩到 15 万，同一段中文切得更短。在稠密 Transformer 中，处理这段文本一定更便宜吗？"
   options={["一定更便宜，位置更少", "要比较序列缩短的收益与输出投影的代价", "一定更贵，参数更多"]}
   answer={1} explain="固定层宽，投影与 FFN 的工作量随位置数 T 线性变化，全注意力的位置对数随 T 平方变化。输入查表每次仍取一行，但词表扩大三倍，表的参数也扩大三倍。若每个位置都要预测全词表，输出投影随 T × 词表大小变化。总成本还取决于层数、宽度和原来的序列长度；小模型往往要给词表留出更大比例的参数。" />

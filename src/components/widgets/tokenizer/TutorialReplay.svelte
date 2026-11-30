@@ -1,6 +1,6 @@
 <script lang="ts">
   import TokenBpe from '../TokenBpe.svelte';
-  import { bytes, lesson } from './tutorial';
+  import { bytes, lesson, pieceTone } from './tutorial';
 
   const result = $derived($lesson.result);
   let scope = $state({ revision: -1, segment: -1 });
@@ -28,7 +28,7 @@
 {/if}
 {#if sample.text}
   {#key $lesson.revision + ':' + scoped}
-    <TokenBpe {sample} rules={result.rules} ids={result.ids} onToken={selectToken} />
+    <TokenBpe {sample} rules={result.rules} ids={result.ids} onToken={selectToken} finalTone={id => pieceTone(result.tokens,result.tokens.findIndex(t => t.id===id))} />
   {/key}
 {:else}
   <p>输入一段文字即可查看合并过程。</p>

@@ -3,10 +3,10 @@
   import { buildTrace, candidates, label, hexBytes, type Rule, type Sample, type Piece } from './tokenizer/trace';
   import Utf8Lens from './tokenizer/Utf8Lens.svelte';
   import { onMount } from 'svelte';
-  import { reduced } from '../../lib/motion';
+  import { DUR, EASE, reduced } from '../../lib/motion';
 
-  let { sample, id = 'bpe-studio', onToken, rules = data.merges as Rule[], ids = data.ids }: {
-    sample: Sample; id?: string; onToken?: (offset: number) => void; rules?: Rule[]; ids?: Record<string, number>;
+  let { sample, id = 'bpe-studio', onToken, finalTone, rules = data.merges as Rule[], ids = data.ids }: {
+    sample: Sample; id?: string; onToken?: (offset: number) => void; finalTone?: (id: number) => string; rules?: Rule[]; ids?: Record<string, number>;
   } = $props();
   const trace = $derived(buildTrace(sample, rules, ids));
   // U+20000 outline: https://glyphwiki.org/glyph/u20000.svg
@@ -24,10 +24,10 @@
   const bytes = $derived(hexBytes(sample.text).length / 2);
   const characters = $derived.by(() => {
     let offset = 0;
-    return Array.from(sample.text, (text, i) => {
+    return Array.from(sample.text, text => {
       const start = offset;
       offset += new TextEncoder().encode(text).length;
-      return { text: text === ' ' ? '␣' : text, start, end: offset, tone: tones[i % tones.length] };
+      return { text: text === ' ' ? '␣' : text, start, end: offset };
     });
   });
   const grid = 58, margin = 15;
@@ -36,10 +36,19 @@
   const x = (p: Piece) => margin + (p.start + p.end) * grid / 2;
   const y = (p: Piece) => 74 + p.depth * 46;
   const nodeWidth = (p: Piece) => Math.max(44, label(p.hex).length * 7.2 + 17);
-  const tone = (p: Piece) => characters.find(c => c.start <= p.start && c.end >= p.end)?.tone ?? 'var(--fig-ink)';
+  const finalPieces = $derived(trace.frames[last].pieces);
+  const finalIds = $derived([...new Set(finalPieces.map(p => p.id))]);
+  function tone(piece: Piece) {
+    if (!finalPieces.includes(piece)) return 'var(--fig-soft)';
+    return finalTone?.(piece.id) ?? tones[finalIds.indexOf(piece.id) % tones.length];
+  }
   const changed = $derived(new Set(frame.pieces.filter(p => !trace.frames[previous].pieces.includes(p))));
   const upcoming = $derived(new Set(trace.frames[step + 1]?.joined.flatMap(p => p.parents!) ?? []));
   const focus = $derived(picked ?? frame.joined[0] ?? frame.pieces[0]);
+  const adjacent = $derived(Math.abs(step - previous) === 1);
+  const rewind = $derived(adjacent && previous > step);
+  const exampleFrame = $derived(adjacent ? trace.frames[Math.max(step, previous)] : trace.frames[step + 1] ?? frame);
+  const example = $derived(exampleFrame.joined[0]);
   const transitionNodes = $derived(trace.frames[Math.max(step, previous)].joined);
   const segmentStarts = $derived(trace.frames[0].pieces.filter((p,i,raw) => i > 0 && raw[i-1].segment !== p.segment));
   function branch(parent: Piece, child: Piece, back = false) {
@@ -50,13 +59,11 @@
   function travel(dot: SVGCircleElement, path: string) {
     if (reduced()) return;
     dot.style.offsetPath = 'path("' + path + '")';
-    const duration = getComputedStyle(dot).getPropertyValue('--dur-3').trim();
-    const ms = parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
     const animation = dot.animate([
       { offsetDistance: '0%', opacity: 1 },
       { offsetDistance: '100%', opacity: 1, offset: .85 },
       { offsetDistance: '100%', opacity: 0 },
-    ], { duration: ms, easing: 'ease-in-out' });
+    ], { duration: DUR[3], easing: EASE.move });
     return { destroy() { animation.cancel(); } };
   }
   const notice = $derived.by(() => {
@@ -89,6 +96,8 @@
     viewport?.scrollTo({left: 0, behavior: 'instant'});
   }
   onMount(() => {
+    const firstMerge = trace.frames[1]?.joined[0];
+    if (firstMerge) reveal(firstMerge, false);
     const fold = viewport.closest('details');
     const stopWhenClosed = () => { if (!fold?.open) playing = false; };
     fold?.addEventListener('toggle', stopWhenClosed);
@@ -124,6 +133,27 @@
       <button type="button" disabled={step===last} onclick={() => move(step+1)} aria-label="下一步" title="下一步">下一步 →</button>
     </div>
   </header>
+  {#if example?.parents}
+    <div class="closeup">
+      <div class="operation">
+        <strong>{rewind ? '刚刚拆开' : adjacent ? '刚刚合并' : step===last ? '最后一次合并' : '下一次合并'}</strong>
+        <span>规则顺位 {fmt(exampleFrame.rank+1)}</span>
+        {#if exampleFrame.joined.length>1}<span>同一规则 · {exampleFrame.joined.length} 处</span>{/if}
+      </div>
+      {#key previous + ':' + step}
+        <div class="join" class:motion={animateStep} class:reverse={rewind} aria-label={'两个片段 '+label(example.parents[0].hex)+'、'+label(example.parents[1].hex)+' 对应 '+label(example.hex)}>
+          <div class="parents">{#each example.parents as parent}<span title={label(parent.hex)}>{label(parent.hex)}</span>{/each}</div>
+          <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M25 0 C25 12 50 8 50 20 M75 0 C75 12 50 8 50 20"/>
+          </svg>
+          <div class="child" class:preview={!adjacent && step<last} style:--tone={tone(example)} title={label(example.hex)}>{label(example.hex)}</div>
+          {#if animateStep}
+            {#each example.parents as parent,i}<span class="ghost" class:right={i===1} aria-hidden="true">{label(parent.hex)}</span>{/each}
+          {/if}
+        </div>
+      {/key}
+    </div>
+  {/if}
   <div class="paper">
     <div class="paper-head"><b>原文</b><span>{#each characters as c}<span class:lit={c.start < focus.end && c.end > focus.start}>{#if c.text === '𠀀'}{@render rareGlyph()}{:else}{c.text}{/if}</span>{/each}</span><small class="live-count">{#if picked}<span>ID {picked.id} · </span>{/if}{step===last ? "最终" : "当前"} · {frame.pieces.length} 段</small></div>
     <div class="canvas" bind:this={viewport} role="region" aria-label="合并树，宽图可横向滚动" tabindex="0">
@@ -131,7 +161,7 @@
         <div class="pieces" class:moving={animateStep} style:margin-inline={margin/width*100+'%'} role="group" aria-label="当前切分，点片段查看真实词表编号">
           {#each frame.pieces as p (p.start)}
             <button type="button" style:left={p.start/bytes*100+'%'} style:width={'calc('+(p.end-p.start)/bytes*100+'% - 2px)'} style:--tone={tone(p)}
-              aria-pressed={focus===p} title={'字节区间 ['+p.start+', '+p.end+') · ID '+p.id}
+              aria-pressed={focus===p} class:next={upcoming.has(p)} title={'字节区间 ['+p.start+', '+p.end+') · ID '+p.id}
               onclick={() => { playing=false; picked=p; reveal(p,true); if (step===last) onToken?.(p.start); }}>{label(p.hex)}</button>
           {/each}
         </div>
@@ -139,7 +169,7 @@
         {#each segmentStarts as p}<line class="boundary" x1={margin+p.start*grid} x2={margin+p.start*grid} y1="4" y2={height-4} />{/each}
         {#each characters as c}
           <g class="character">{#if c.text === '𠀀'}<path class="rare-letter" d={rareOutline} transform={'translate(' + (margin + (c.start+c.end)*grid/2 - 9) + ' 7) scale(.09)'} />{:else}<text x={margin + (c.start+c.end)*grid/2} y="24">{c.text}</text>{/if}
-            <path d={'M' + (margin+c.start*grid+5) + ' 32v4h' + ((c.end-c.start)*grid-10) + 'v-4'} style:stroke={c.tone} /></g>
+            <path d={'M' + (margin+c.start*grid+5) + ' 32v4h' + ((c.end-c.start)*grid-10) + 'v-4'} stroke="var(--fig-soft)" /></g>
         {/each}
         {#each trace.nodes as p}
           {#if p.parents}
@@ -201,7 +231,7 @@
   .source { color: var(--soft); font: .76rem var(--font-code); }
   button { min-height:44px; min-width:44px; font: inherit; color: var(--ink); cursor: pointer; }
   .ends button { background: none; border: 0; padding: .3rem .6rem; border-radius: .4rem; }
-  .paper { border-block: 1px solid var(--line); background-color: var(--diagram-bg); background-image: radial-gradient(var(--grid-line) 1px,transparent 1px); background-size: 12px 12px; }
+  .paper { border-block: 1px solid var(--line); background: var(--diagram-bg); }
   .paper-head { gap: .8rem; padding: .9rem 1.5rem 0; }
   .paper-head b { color: var(--soft); font-size: .77rem; }
   .paper-head > span { font: 1.2rem var(--font-serif); }
@@ -225,6 +255,7 @@
   .node.formed rect,.node.selected rect { stroke: var(--fig-ink); stroke-width: 2; }
   .node.future rect { fill: var(--diagram-bg); stroke: var(--line); }
   .node.future text { fill: var(--soft); }
+  .node.future rect { stroke-dasharray: 2 4; }
   @media(prefers-reduced-motion:no-preference) { .wire.new { animation: connect var(--dur-3) var(--ease-out); } @keyframes connect { from { stroke-dasharray: 1 100; } to { stroke-dasharray: 100 0; } } }
   .key { justify-content: center; gap: 1rem; padding: .4rem .6rem .8rem; color: var(--soft); font-size: .75rem; }
   .key span { gap: .35rem; } .key i { width: 12px; height: 9px; border: 1px solid var(--fig-ink); border-radius: 2px; } .key i.dashed { border-style: dashed; }
@@ -240,6 +271,7 @@
   .ends { gap: .1rem; } .ends button { color: var(--brand); font-size: .78rem; }
   .pieces { position:relative; height:44px; margin-block:.65rem .42rem; }
   .pieces button { position:absolute; height:100%; border:1px solid color-mix(in srgb,var(--tone) 65%,var(--surface)); background:color-mix(in srgb,var(--tone) 12%,var(--surface)); color:var(--ink); border-radius:4px; padding:0 1px; font:600 .85rem var(--font-code); white-space:nowrap; }
+  .pieces .next { border:2px dashed var(--fig-ink); }
   .pieces [aria-pressed=true] { border-color:var(--fig-ink); }
   @media(prefers-reduced-motion:no-preference) { .pieces.moving button { transition:width var(--dur-3) var(--ease-move); } }
   .inspect { gap: .3rem; color: var(--soft); font: .77rem var(--font-code); flex-wrap: wrap; } .inspect span { margin-inline-start: .5rem; }
@@ -248,7 +280,7 @@
   .studio h3 { font:600 clamp(1.25rem,2.1vw,1.8rem)/1.2 var(--font-display); font-variant-numeric:tabular-nums; }
   h3 span { font-weight:400; color:var(--soft); }
   header { padding-block:.85rem; }
-  .control { background:var(--bg); border-block:1px solid var(--line); padding-block:.55rem; }
+  .control { background:var(--surface); border-block:1px solid var(--line); padding-block:.55rem; }
   .paper { border-top:0; }
   .live-count { margin-left:auto; white-space:nowrap; font:600 .84rem var(--font-code); }
   .paper-head { padding-right:1.4rem; }
@@ -279,5 +311,33 @@
   }
   @media(max-width:23rem) {
     .studio h3 { font-size:1.08rem; }
+  }
+  .closeup { display:grid; grid-template-columns:minmax(7rem,1fr) minmax(12rem,2fr); align-items:center;
+    gap:1rem; background:var(--diagram-bg); padding:1rem var(--tk-pad); border-block:1px solid var(--line); }
+  .operation { display:grid; gap:.25rem; }
+  .operation strong { font:600 clamp(1.1rem,2.2vw,1.6rem)/1.3 var(--font-display); }
+  .operation span { font:.75rem/1.4 var(--font-code); color:var(--soft); }
+  .join { position:relative; min-width:0; width:100%; max-width:25rem; justify-self:center; text-align:center; font:600 1rem/1.5 var(--font-code); }
+  .parents { display:grid; grid-template-columns:1fr 1fr; }
+  .parents span,.child,.ghost { justify-self:center; max-width:95%; min-width:3.35rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    background:var(--surface); border:1px solid var(--rule); border-radius:var(--r-sm); padding:.16rem .5rem; box-sizing:border-box; }
+  .join svg { width:100%; height:20px; display:block; }
+  .join path { stroke:var(--fig-soft); stroke-width:1.5; fill:none; vector-effect:non-scaling-stroke; }
+  .child { width:fit-content; margin:auto; border-color:var(--fig-ink); background:var(--fig-fill); }
+  .child { background:color-mix(in srgb,var(--tone) 14%,var(--surface)); }
+  .child.preview { border-style:dashed; }
+  .ghost { display:none; }
+  @media(prefers-reduced-motion:no-preference) {
+    .motion .ghost { --from:25%; display:block; position:absolute; max-width:47%; top:0; left:var(--from); transform:translateX(-50%); pointer-events:none;
+      animation:converge var(--dur-3) var(--ease-move) both; }
+    .motion .ghost.right { --from:75%; }
+    .reverse .ghost { animation-direction:reverse; }
+    @keyframes converge { 0% { left:var(--from); top:0; opacity:0; } 12% { opacity:1; } 80% { opacity:.95; } 100% { left:50%; top:calc(100% - 1.9rem); opacity:0; } }
+  }
+  @media(max-width:40rem) {
+    .closeup { grid-template-columns:1fr; gap:.65rem; }
+    .operation { display:flex; align-items:baseline; gap:.5rem; flex-wrap:wrap; }
+    .join { max-width:19rem; }
+    .key { flex-wrap:wrap; gap:.2rem .6rem; }
   }
 </style>

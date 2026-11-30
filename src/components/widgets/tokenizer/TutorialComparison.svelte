@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { bytes, lesson, type Token } from './tutorial';
+  import { bytes, lesson, pieceTone } from './tutorial';
   import type { Span } from './encode';
   const result = $derived($lesson.result);
   const extent = $derived(bytes(result.sample.text));
@@ -18,9 +18,9 @@
   <section>
     <header><b>{name}</b><small>{row.tokens.length} 个 token</small></header>
     <div class="axis" aria-label={name+'，切分结果'}>
-      {#each row.tokens as span}
+      {#each row.tokens as span,i}
         <span class="tile" style:grid-column={(span.start+1)+' / '+(span.end+1)}
-          style:--tone={'segment' in span ? 'var(--c-obj-'+((span as Token).segment%4+1)+')' : 'var(--fig-soft)'}>
+          style:--tone={'segment' in span ? pieceTone(row.tokens,i) : 'var(--fig-soft)'}>
           {span.text}
         </span>
       {/each}
@@ -44,7 +44,7 @@
 </figure>
 
 <style>
-  figure { margin:.75rem 0; background:var(--surface); border:1px solid var(--rule); border-radius:var(--r-lg); padding:.9rem; font:.85rem/1.45 var(--font-ui); }
+  figure { margin:.75rem 0; border-block:1px solid var(--rule); padding:1.25rem 0; font:.85rem/1.45 var(--font-ui); }
   .pan { overflow:auto; scrollbar-width:thin; overscroll-behavior-inline:contain; padding:2px; }
   .comparison { display:grid; grid-template-columns:repeat(2,minmax(calc(var(--extent)*.94rem),1fr)); gap:.85rem; }
   header { display:flex; align-items:baseline; justify-content:space-between; gap:.35rem 1rem; flex-wrap:wrap; margin-bottom:.45rem; }
