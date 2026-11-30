@@ -1,22 +1,23 @@
 <script lang="ts">
   import data from './token-bpe.json';
-  import { buildTrace, candidates, label, type Piece } from './tokenizer/trace';
+  import { buildTrace, candidates, label, type Sample, type Piece } from './tokenizer/trace';
   import Utf8Lens from './tokenizer/Utf8Lens.svelte';
+  import { onMount } from 'svelte';
   import { reduced } from '../../lib/motion';
 
   const rules = data.merges as [string, string, number][];
-  const examples = data.samples.slice(0, 4);
-  const names = ['模型', '龘', '𠀀', '完整例句'];
-  const traces = examples.map(sample => buildTrace(sample, rules, data.ids));
+  let { sample, id = 'bpe-studio', onToken }: {
+    sample: Sample; id?: string; onToken?: (offset: number) => void;
+  } = $props();
+  const trace = $derived(buildTrace(sample, rules, data.ids));
   // U+20000 outline: https://glyphwiki.org/glyph/u20000.svg
   const rareOutline = 'M 180 26 L 180 30 L 107 30 L 107 99 L 95 105 L 95 93 L 44 93 L 44 164 L 152 164 L 162 154 L 174 164 L 174 168 L 44 168 L 44 180 L 32 186 L 32 83 L 44 89 L 95 89 L 95 30 L 20 30 L 20 26 L 158 26 L 168 16 Z';
   const tones = ['var(--c-obj-1)', 'var(--c-obj-2)', 'var(--c-obj-3)', 'var(--c-obj-4)'];
   const fmt = (value: number) => value.toLocaleString('en-US');
-  let example = $state(0), step = $state(0), previous = $state(0), playing = $state(false);
+  let step = $state(0), previous = $state(0), playing = $state(false);
   let viewport: HTMLDivElement;
   let animateStep = $state(false);
   let picked = $state<Piece | null>(null);
-  const sample = $derived(examples[example]), trace = $derived(traces[example]);
   const last = $derived(trace.frames.length - 1), frame = $derived(trace.frames[step]);
   const options = $derived(candidates(frame.pieces, rules));
   let inspectedRank = $state<number | null>(null);
@@ -84,13 +85,19 @@
     const updated = next < previous ? trace.frames[previous].joined[0] : frame.joined[0];
     if (updated) reveal(updated, smooth);
   }
-  function select(i: number) {
-    inspectedRank = null; playing = false; animateStep = false; step = 0; previous = 0; picked = null; example = i;
+  function reset() {
+    inspectedRank = null; playing = false; animateStep = false; step = 0; previous = 0; picked = null;
     viewport?.scrollTo({left: 0, behavior: 'instant'});
   }
+  onMount(() => {
+    const fold = viewport.closest('details');
+    const stopWhenClosed = () => { if (!fold?.open) playing = false; };
+    fold?.addEventListener('toggle', stopWhenClosed);
+    return () => fold?.removeEventListener('toggle', stopWhenClosed);
+  });
   function play() {
     if (playing) { playing = false; return; }
-    if (step === last) select(example);
+    if (step === last) reset();
     playing = true;
   }
   $effect(() => {
@@ -108,27 +115,24 @@
 
 <svelte:window onpagehide={() => playing = false} />
 <svelte:document onvisibilitychange={() => { if (document.hidden) playing = false; }} />
-<figure class="studio" id="bpe-studio" aria-labelledby="bpe-title">
+<figure class="studio" {id} aria-labelledby={id+"-title"}>
   <header>
-    <div><span class="source">Qwen3 · BPE</span><h3 id="bpe-title">{bytes} 字节 <span>→</span> {sample.expected.length}&nbsp;token</h3></div>
+    <div><span class="source">Qwen3 · BPE</span><h3 id={id+"-title"}>{bytes} 字节 <span>→</span> {sample.expected.length}&nbsp;token</h3></div>
     <div class="transport">
       <button class="play" type="button" onclick={play}>{playing ? 'Ⅱ 暂停' : step === last ? '↻ 重播' : '▶ 播放'}</button>
       <button type="button" disabled={step===0} onclick={() => move(step-1)} aria-label="上一步" title="上一步">←</button>
       <button type="button" disabled={step===last} onclick={() => move(step+1)} aria-label="下一步" title="下一步">下一步 →</button>
     </div>
-    <div class="choices" role="group" aria-label="选择分词样本">
-      {#each names as name, i}<button type="button" aria-pressed={example === i} onclick={() => select(i)}>{#if i === 2}{@render rareGlyph()} · U+20000{:else}{name}{/if}</button>{/each}
-    </div>
   </header>
   <div class="paper">
     <div class="paper-head"><b>原文</b><span>{#each characters as c}<span class:lit={c.start < focus.end && c.end > focus.start}>{#if c.text === '𠀀'}{@render rareGlyph()}{:else}{c.text}{/if}</span>{/each}</span><small class="live-count">{#if picked}<span>ID {picked.id} · </span>{/if}{step===last ? "最终" : "当前"} · {frame.pieces.length} 段</small></div>
-    <div class="canvas" bind:this={viewport} role="region" aria-label="合并树，完整例句可左右滚动" tabindex={example === 3 ? 0 : undefined}>
-      <div class="sheet" style={'--natural:' + width * 1.10 + 'px;--minimum:' + (example === 3 ? width : bytes * 38 + 16) + 'px'}>
+    <div class="canvas" bind:this={viewport} role="region" aria-label="合并树，宽图可横向滚动" tabindex={bytes > 6 ? 0 : undefined}>
+      <div class="sheet" style={'--natural:' + width * 1.10 + 'px;--minimum:' + (bytes > 24 ? width : bytes * 38 + 16) + 'px'}>
         <div class="pieces" class:moving={animateStep} style:margin-inline={margin/width*100+'%'} role="group" aria-label="当前切分，点片段查看真实词表编号">
           {#each frame.pieces as p (p.start)}
             <button type="button" style:left={p.start/bytes*100+'%'} style:width={'calc('+(p.end-p.start)/bytes*100+'% - 2px)'} style:--tone={tone(p)}
               aria-pressed={focus===p} title={'字节区间 ['+p.start+', '+p.end+') · ID '+p.id}
-              onclick={() => { playing=false; picked=p; reveal(p,true); }}>{label(p.hex)}</button>
+              onclick={() => { playing=false; picked=p; reveal(p,true); if (step===last) onToken?.(p.start); }}>{label(p.hex)}</button>
           {/each}
         </div>
         <svg viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label={'已应用 ' + step + ' 条规则，当前 ' + frame.pieces.length + ' 个片段'}>
@@ -151,7 +155,7 @@
           </g>
         {/each}
         {#if animateStep}
-          {#key example + ':' + previous + ':' + step}
+          {#key previous + ':' + step}
             {#each transitionNodes as p}{#each p.parents ?? [] as parent}
               <circle class="travel" r="3.6" fill={tone(parent)} use:travel={branch(parent, p, step < previous)} />
             {/each}{/each}
@@ -160,10 +164,10 @@
         </svg>
       </div>
     </div>
-    <div class="key"><span><i></i>点片段查 ID</span>{#if options.length}<span><i class="dashed"></i>下一对 · 顺位 {fmt(options[0].rank+1)}</span>{/if}{#if example === 3}<span>竖虚线为预切分边界 · 可横向滚动</span>{/if}</div>
+    <div class="key"><span><i></i>点片段查 ID</span>{#if options.length}<span><i class="dashed"></i>下一对 · 顺位 {fmt(options[0].rank+1)}</span>{/if}{#if segmentStarts.length}<span>竖虚线为预切分边界</span>{/if}</div>
   </div>
   <div class="control">
-    <label>规则 <strong>{step} / {last}</strong><input id="tb-step" type="range" min="0" max={last} value={step} aria-label="已应用的合并规则" aria-valuetext={'第 '+step+' 条，共 '+last+' 条'} oninput={e => move(+e.currentTarget.value,true,false)} /></label>
+    <label>规则 <strong>{step} / {last}</strong><input id={id+"-step"} type="range" min="0" max={last} value={step} aria-label="已应用的合并规则" aria-valuetext={'第 '+step+' 条，共 '+last+' 条'} oninput={e => move(+e.currentTarget.value,true,false)} /></label>
     <div class="ends"><button type="button" onclick={() => move(0)}>回到字节</button><button type="button" onclick={() => move(last)}>看最终切分</button></div>
   </div>
   <details class="rules" ontoggle={e => { if(e.currentTarget.open) playing=false; else inspectedRank=null; }}>
@@ -180,7 +184,7 @@
       <button type="button" class="apply" onclick={() => move(step+1)}>应用顺位 {fmt(options[0].rank+1)} →</button>
     {:else}<p>当前片段之间已没有匹配的规则。留下的边界就是最终切分。</p>{/if}
   </details>
-  {#key example}<Utf8Lens text={sample.text} pause={() => playing=false} />{/key}
+  <Utf8Lens text={sample.text} pause={() => playing=false} />
   <div class="result">
     <div class="inspect"><b>{label(focus.hex)}</b> → ID <b>{focus.id}</b><span>字节区间 [{focus.start}, {focus.end})</span></div>
     <p class="status" aria-live={playing ? 'off' : 'polite'}>{notice}{step === last ? ' 已没有可用的相邻合并规则。' : ''}</p>
@@ -191,14 +195,12 @@
 <style>
   .studio { margin: .8rem 0 2rem; overflow: hidden; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); font: .88rem/1.5 var(--font-ui); }
   header,.control,.result,figcaption { padding: 1rem clamp(.85rem, 2.3vw, 1.55rem); }
-  header,.control,.paper-head,.key,.key span,.transport,.choices,.ends,.inspect { display: flex; align-items: center; }
+  header,.control,.paper-head,.key,.key span,.transport,.ends,.inspect { display: flex; align-items: center; }
   header,.control { justify-content: space-between; gap: .65rem 1rem; flex-wrap: wrap; }
   .studio h3 { font-size: 1.45rem; line-height: 1.35; margin: .12rem 0 0; }
   .source { color: var(--soft); font: .76rem var(--font-code); }
-  .choices { flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--wash); border-radius: .6rem; }
   button { font: inherit; color: var(--ink); cursor: pointer; }
-  .choices button,.ends button { background: none; border: 0; padding: .3rem .6rem; border-radius: .4rem; }
-  .choices button[aria-pressed=true] { background: var(--surface); color: var(--brand); box-shadow: inset 0 0 0 1px var(--rule); }
+  .ends button { background: none; border: 0; padding: .3rem .6rem; border-radius: .4rem; }
   .paper { border-block: 1px solid var(--line); background-color: var(--diagram-bg); background-image: radial-gradient(var(--grid-line) 1px,transparent 1px); background-size: 12px 12px; }
   .paper-head { gap: .8rem; padding: .9rem 1.5rem 0; }
   .paper-head b { color: var(--soft); font-size: .77rem; }
@@ -267,12 +269,10 @@
   .paper-head > span { flex:1; }
   @media(max-width:45rem) {
     header { display:grid; grid-template-columns:1fr auto; align-items:center; gap:.4rem; }
-    .choices { grid-column:1/-1; width:fit-content; }
     .transport { gap:.18rem; }
     .transport .play { min-width:0; }
     .transport button { padding:.3rem .35rem; font-size:.79rem; }
     .paper-head { padding:.55rem .85rem 0; }
-    .choices button { padding:.35rem .47rem; }
     .control { display:flex; flex-wrap:wrap; }
     .control label { flex:1 1 4rem; }
     .ends { margin-inline-start:auto; }

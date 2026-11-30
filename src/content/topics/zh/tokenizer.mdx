@@ -1,11 +1,11 @@
 ---
 title: 从字节到 token
-question: 为什么“模型”比“龘”切得短？
+question: “人工智能”和“大语言模型”分别会切成几段？
 takeaway: 分词决定模型要读多少个位置，以及每个位置从 Embedding 表里取哪一行。字节级 BPE 用 256 个字节兜底，再按学好的规则合并相邻片段。多收录常见组合往往能缩短序列，也会增大词表相关的参数和输出投影开销。
 tags: [模型内部, 输入]
 ---
 import '../../../components/widgets/tokenizer/tokenizer-page.css';
-import TokenBpe from '../../../components/widgets/TokenBpe.svelte';
+import BpeLesson from '../../../components/widgets/tokenizer/BpeLesson.svelte';
 import BoundaryCompare from '../../../components/widgets/tokenizer/BoundaryCompare.svelte';
 import TokenRoutes from '../../../components/widgets/tokenizer/TokenRoutes.svelte';
 import CorpusChart from '../../../components/widgets/tokenizer/CorpusChart.astro';
@@ -16,7 +16,7 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 ## 看一条边界怎样消失
 
-<TokenBpe client:load />
+<BpeLesson client:load />
 
 <details class="aside">
 <summary>规则从哪里来？为什么有些边界会留下？</summary>
@@ -33,16 +33,18 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 ## 同一串文字，模型要读几行
 
-<TokenRoutes client:visible={{ rootMargin: "400px" }} />
+<TokenRoutes client:load />
 
 <BoundaryCompare client:visible={{ rootMargin: "400px" }} />
 
-<details class="aside">
-<summary>常见字和罕见字，实际差多少？</summary>
+<details class="aside" data-instant>
+<summary>进阶案例 · 一个罕见字的 UTF-8 字节怎样切开？</summary>
+
+<BpeLesson advanced client:visible />
 
 按词建表会遇到新词、人名、错字和变量名。没有回退机制时，它们可能共用未知编号。字节级 BPE 始终能退回单字节，因此即便词表没有完整的字，也能保留原文。
 
-逐字用 Qwen3 切分，GB2312 一级字库的 3,755 个常用字中，3,753 个各占一个 token。二级字库的 3,008 个字中，120 个需要两段。“龘”用两段，扩展 B 区的 U+20000 用三段。两者都可以在合并树里查看。[U+20000 字形来源](https://glyphwiki.org/wiki/u20000)拆分后，模型要在多个位置上整合这个字的信息。<PartLink id="embedding" label="继续看 Embedding 怎样把编号变成向量" />。
+逐字用 Qwen3 切分，GB2312 一级字库的 3,755 个常用字中，3,753 个各占一个 token。二级字库的 3,008 个字中，120 个需要两段。“龘”写成 UTF-8 是 `E9 BE 98`，最终切成 `E9 BE | 98`。两个片段合起来才能解码成这个字。扩展 B 区的 U+20000 用三段。[U+20000 字形来源](https://glyphwiki.org/wiki/u20000)拆分后，模型要在多个位置上整合这个字的信息。<PartLink id="embedding" label="继续看 Embedding 怎样把编号变成向量" />。
 
 </details>
 

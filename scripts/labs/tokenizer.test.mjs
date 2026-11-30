@@ -40,7 +40,7 @@ for (const sample of data.samples) {
   });
 }
 test('Full sentence uses 44 rules and includes a rule merging two occurrences', () => {
-  const { frames } = buildTrace(data.samples[3], data.merges, data.ids);
+  const { frames } = buildTrace(data.samples.find(s => s.text.includes('token，再查表')), data.merges, data.ids);
   assert.equal(frames.length, 45);
   assert.ok(frames.some(frame => frame.joined.length === 2));
   assert.deepEqual([frames[0].pieces.length, frames.at(-1).pieces.length], [60, 14]);
@@ -58,7 +58,7 @@ test('A matching rule cannot bridge two pre-tokenizer segments', () => {
 });
 
 test('Available rules include legal alternatives that lose and never merge', () => {
-  const frames = buildTrace(data.samples[0], data.merges, data.ids).frames;
+  const frames = buildTrace(data.samples.find(s => s.text === '模型'), data.merges, data.ids).frames;
   assert.deepEqual(candidates(frames[0].pieces, data.merges).map(c => c.rank),
     [23525, 44145, 98933, 99018]);
   for (const sample of data.samples) {
@@ -80,18 +80,43 @@ test('Concatenating UTF-8 payload groups reconstructs each scalar', () => {
   }
 });
 
-test('All comparison rows use the same byte axis, repeated IDs occupy separate positions', () => {
+const expectedPhrases = {
+  '模型': [['模型',104949]],
+  '人工智能': [['人工智能',104455]],
+  '大语言模型': [['大',26288],['语言',102064],['模型',104949]],
+  '智能': [['智能',100168]],
+  '模型模型': [['模型',104949],['模型',104949]],
+};
+
+test('Official IDs, byte-aligned boundaries and measured embedding rows for all common contexts', () => {
   const vocab = new Map(Object.entries(data.ids).map(([hex,id]) => [id,hex]));
-  for (const sample of [data.samples[4], data.samples[7]]) {
+  for (const [text, tokens] of Object.entries(expectedPhrases)) {
+    const sample = data.samples.find(s => s.text === text);
     const routes = splitRoutes(sample, vocab);
     for (const row of routes) {
       assert.equal(row[0].start, 0);
-      assert.equal(row.at(-1).end, Buffer.byteLength(sample.text));
-      row.slice(1).forEach((p, i) => assert.equal(row[i].end, p.start));
+      assert.equal(row.at(-1).end, Buffer.byteLength(text));
+      row.slice(1).forEach((p,i) => assert.equal(row[i].end, p.start));
+      assert.ok(row.every(p => Number.isInteger(p.id)));
     }
-    assert.deepEqual(routes[3].map(p => p.id), sample.expected);
-    assert.ok(routes[3].every(p => embedding.rows[p.id]?.length === 8));
-    assert.equal(routes[2].at(-1).id, 0);
+    assert.deepEqual(routes[3].map(p => [p.text,p.id]), tokens);
+    for (const p of routes[3]) {
+      assert.equal(Buffer.from(text).subarray(p.start,p.end).toString(), p.text);
+      const vector = embedding.rows[p.id];
+      assert.equal(vector.length, 8);
+      assert.ok(vector.every(v => Number.isFinite(v) && Math.abs(v)<=.08));
+    }
   }
-  assert.deepEqual(data.samples[7].expected, [104949,104949,82912,246]);
+});
+
+test('The same suffix can move inside a larger token or retain its ID at a new position', () => {
+  const vocab = new Map(Object.entries(data.ids).map(([hex,id]) => [id,hex]));
+  const atSuffix = (text, suffix) => {
+    const start = Buffer.byteLength(text.slice(0,-suffix.length));
+    return splitRoutes(data.samples.find(s => s.text === text),vocab)[3].find(p => p.start <= start && p.end > start);
+  };
+  assert.deepEqual(atSuffix('智能','智能'), { text:'智能', id:100168, start:0, end:6 });
+  assert.deepEqual(atSuffix('人工智能','智能'), { text:'人工智能', id:104455, start:0, end:12 });
+  assert.deepEqual(atSuffix('大语言模型','模型'), { text:'模型', id:104949, start:9, end:15 });
+  assert.deepEqual(atSuffix('模型模型','模型'), { text:'模型', id:104949, start:6, end:12 });
 });

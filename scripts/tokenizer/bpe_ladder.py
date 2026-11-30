@@ -11,7 +11,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE.parents[1] / "src/components/widgets/token-bpe.json"
-EXAMPLES = ["模型", "龘", "𠀀", "大语言模型把文字切成 token，再查表变成向量", "模型龘", "token", " token", "模型模型龘"]
+EXAMPLES = ["模型", "人工智能", "大语言模型", "智能", "模型模型",
+            "龘", "𠀀", "大语言模型把文字切成 token，再查表变成向量", "token", " token"]
 
 
 def byte_alphabet():

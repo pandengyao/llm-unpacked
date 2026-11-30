@@ -13,15 +13,16 @@ function spans(entries: Entry[]): TokenSpan[] {
 }
 
 const encoder = new TextEncoder();
-const characterIds: Record<string, number> = { 模: 0, 型: 1, 龘: 2 };
+// All examples share this teaching dictionary and use row 0 for unknown items.
+const words = new Map([['人工', 1], ['智能', 2], ['语言', 3], ['模型', 4]]);
 
 export function splitRoutes(sample: Sample, vocab: Map<number, string>) {
   const bytes = encoder.encode(sample.text);
   return [
     spans(Array.from(bytes, byte => [byte.toString(16).padStart(2,'0').toUpperCase(), byte, 1])),
-    spans(Array.from(sample.text, c => [c, characterIds[c], encoder.encode(c).length])),
-    spans(Array.from(sample.text.matchAll(/模型|./gu), ([word]) =>
-      [word === '模型' ? word : '未知', word === '模型' ? 1 : 0, encoder.encode(word).length])),
+    spans(Array.from(sample.text, c => [c, c.codePointAt(0)!, encoder.encode(c).length])),
+    spans(Array.from(sample.text.matchAll(/人工|智能|语言|模型|./gu), ([word]) =>
+      [words.has(word) ? word : '未知', words.get(word) ?? 0, encoder.encode(word).length])),
     spans(sample.expected.map(id => {
       const hex = vocab.get(id)!;
       return [label(hex), id, hex.length / 2];

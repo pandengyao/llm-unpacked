@@ -1,50 +1,66 @@
 <script lang="ts">
-  import data from '../token-bpe.json';
   import weights from './embedding-rows.json';
-  import { splitRoutes } from './routes';
-  const vocab = new Map(Object.entries(data.ids).map(([hex,id]) => [id,hex]));
-  const inputs = [data.samples[4],data.samples[7]];
-  const fixtures = inputs.map(s => splitRoutes(s,vocab));
+  import { contextPairs, routesFor, selection, selectPhrase, tokenColor } from './examples';
+  const encoder = new TextEncoder();
+  const extent = Math.max(...contextPairs.flatMap(pair => pair.texts.map(t => encoder.encode(t).length)));
   const methods = ['字节','按字','按词','Qwen3'];
-  const notes = ['UTF-8 字节值直接作 ID。','按 Unicode 码点切分，使用示例编号。','示例词表只收录“模型”和未知项。','真实 BPE 编号，片段宽度对应原文字节数。'];
+  const notes = ['UTF-8 字节值直接作 ID。','按 Unicode 码点切分，以码点值作教学编号。','教学词表含人工、智能、语言、模型。其余单字记为未知。','真实 BPE 编号，片段宽度对应原文字节数。'];
   const measured: Record<string,number[]> = weights.rows;
   let moves = $state(0);
-  let input = $state(0), mode = $state(3), offset = $state(0), column = $state(0);
-  const routes = $derived(fixtures[input]), route = $derived(routes[mode]);
+  let column = $state(0);
+  const text = $derived($selection.text), mode = $derived($selection.method), offset = $derived($selection.offset);
+  const routes = $derived(routesFor(text)), route = $derived(routes[mode]);
+  const anchor = $derived(contextPairs.find(pair => pair.texts.includes(text))!.focus);
+  const suffixStart = $derived(encoder.encode(text.slice(0, -anchor.length)).length);
+
   const selected = $derived(route.findIndex(p => p.start<=offset && offset<p.end));
   const piece = $derived(route[selected]), n = $derived(route.length);
   const vector = $derived(mode===3 ? measured[piece.id] : null);
   const tone = (index: number) => 'var(--c-obj-'+(index%4+1)+')';
-  function choose(method: number, start: number) { mode=method; offset=start; moves++; }
+  function choose(method: number, start: number) {
+    selection.set({ text, offset:start, method });
+    moves++;
+  }
+  function context(next: string, focus: string) {
+    selectPhrase(next, encoder.encode(next.slice(0, -focus.length)).length);
+    moves++;
+  }
 </script>
 
 <figure class="routes" aria-label="切分、查表与因果注意力">
   <header><div><small>切分对照</small><strong>同一串文字，四种边界</strong></div>
-    <div class="inputs" role="group" aria-label="选择对照文本">{#each inputs as s,i}
-      <button type="button" aria-pressed={input===i} onclick={() => { input=i; offset=0; }}>{s.text}</button>
-    {/each}</div>
   </header>
-  <div class="axis-window" role="region" aria-label="按原文字节对齐的切分边界" tabindex={input===1 ? 0 : undefined}>
-  <div class="ruler" style:--bytes={routes[0].length}>
-    <div class="line source"><small>原文</small><div class="track">{#each routes[1] as c}<b style:grid-column={'span '+(c.end-c.start)}>{c.text}</b>{/each}</div><small>段数</small></div>
+  <div class="contexts">
+    {#each contextPairs as pair}
+      <div class="inputs" role="group" aria-label={'追踪'+pair.focus+'在不同上下文的切分'}>
+        <span>追踪「{pair.focus}」</span>
+        {#each pair.texts as next}
+          <button type="button" aria-pressed={text===next} onclick={() => context(next,pair.focus)}>{next}</button>
+        {/each}
+      </div>
+    {/each}
+  </div>
+  <div class="axis-window" role="region" aria-label="按原文字节对齐的切分边界" tabindex="0">
+  <div class="ruler" style:--bytes={extent}>
+    <div class="line source"><small>原文</small><div class="track">{#each routes[1] as c}<b class:anchor={c.start>=suffixStart} style:grid-column={'span '+(c.end-c.start)}>{c.text}</b>{/each}</div><small>段数</small></div>
     {#each routes as row,m}
       <div class="line" class:active={mode===m}>
         <button type="button" class="method" aria-pressed={mode===m} onclick={() => choose(m,offset)}>{methods[m]}</button>
         <div class="track" role="group" aria-label={methods[m]+'切分'}>
           {#each row as p,i}
             <button type="button" class="segment" aria-pressed={mode===m && selected===i} aria-label={methods[m]+'，位置 '+(i+1)+'，'+p.text+'，编号 '+p.id}
-              style:grid-column={'span '+(p.end-p.start)} style:--tone={tone(i)} onclick={() => choose(m,p.start)}>{p.text}</button>
+              style:grid-column={'span '+(p.end-p.start)} style:--tone={m===3 ? tokenColor(p.id) : tone(i)} onclick={() => choose(m,p.start)}>{p.text}</button>
           {/each}
         </div><b class="count">{row.length}</b>
       </div>
     {/each}
   </div>
   </div>
-  <div class="hint">{#if input===1}<span class="pan-hint">横滑看完整字节轴。 </span>{/if}{notes[mode]} 点片段查看它送入模型的位置。</div>
-  <div class="pipeline" style:--tone={tone(selected)}>
+  <div class="hint">{#if routes[0].length>9}<span class="pan-hint">横滑看完整字节轴。 </span>{/if}{notes[mode]} 点片段查看它送入模型的位置。</div>
+  <div class="pipeline" style:--tone={mode===3 ? tokenColor(piece.id) : tone(selected)}>
     <section class="lookup">
       <h3>查 Embedding 表</h3>
-      <div class="ticket"><b>{piece.text}</b><span>→</span><code>ID {piece.id}</code></div>
+      <div class="ticket" aria-live="polite"><b>{piece.text}</b><span>→</span><code>ID {piece.id}</code></div>
       {#if vector}
         <div class="measure" aria-label="选择向量分量">
           {#each vector as val,j}
@@ -96,9 +112,14 @@
   header strong { display:block; font:600 1.23rem var(--font-display); }
   small,.hint { font-size:.74rem; color:var(--soft); }
   button { cursor:pointer; color:inherit; font:inherit; }
-  .inputs { display:flex; gap:2px; padding:3px; border-radius:.5rem; background:var(--wash); }
+  .contexts { display:flex; flex-wrap:wrap; gap:.45rem 1rem; padding:0 clamp(.7rem,2vw,1.35rem) .7rem; }
+  .inputs { display:flex; align-items:center; gap:2px; flex-wrap:wrap; }
+  .inputs span { color:var(--soft); font-size:.76rem; }
+  .inputs button { background:var(--bg); }
+  .source b.anchor { text-decoration:underline 2px var(--fig-soft); text-underline-offset:.2em; }
+
   .inputs button,.method { border:1px solid transparent; background:transparent; border-radius:.35rem; padding:.35rem .5rem; }
-  .inputs [aria-pressed=true] { color:var(--brand); background:var(--surface); border-color:var(--rule); }
+  .inputs [aria-pressed=true] { color:var(--brand); background:var(--brand-wash); border-color:var(--brand-line); }
   .axis-window { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
   .pan-hint { display:none; }
   .ruler { display:grid; gap:.25rem; }
@@ -151,6 +172,7 @@
     .line { grid-template-columns:2.6rem minmax(0,1fr) 1.5rem; gap:.1rem; }
     .ruler { min-width:calc(5.8rem + var(--bytes)*1.5rem); }
     .segment { margin-inline:.5px; font-size:.72rem; }
+    .count,.source > small:last-child { position:sticky; right:0; z-index:1; align-self:stretch; display:grid; place-items:center; min-width:1.5rem; background:var(--surface); border-left:1px solid var(--line); box-shadow:-2px 0 var(--surface); }
     .method,.source > small:first-child { position:sticky; left:0; z-index:1; background:var(--surface); }
     .active .method { background:var(--brand-wash); }
     .pan-hint { display:inline; }
