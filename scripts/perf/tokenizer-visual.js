@@ -11,6 +11,10 @@ async () => {
     element.click();
     await wait(80);
   }
+  // These controls are reachable directly from the outline, before any scrolling.
+  const guessButton = find('section[aria-label="预测罕见字的切分"] button');
+  check(!guessButton.closest('astro-island').hasAttribute('ssr') && !guessButton.disabled,
+    '从目录跳转前，罕见字测验应已就绪');
   const context = 'figure[aria-label^="比较同一组"]';
   const lookup = 'figure[aria-label^="从 token"]';
   const input = find('#tokenizer-input');
