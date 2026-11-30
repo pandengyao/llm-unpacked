@@ -15,6 +15,9 @@ async () => {
   const guessButton = find('section[aria-label="预测罕见字的切分"] button');
   check(!guessButton.closest('astro-island').hasAttribute('ssr') && !guessButton.disabled,
     '从目录跳转前，罕见字测验应已就绪');
+  for (const selector of ['figure.routes','details.compare','#bpe-advanced']) {
+    check(!find(selector).closest('astro-island').hasAttribute('ssr'), '展开前应已就绪：' + selector);
+  }
   const context = 'figure[aria-label^="比较同一组"]';
   const lookup = 'figure[aria-label^="从 token"]';
   const input = find('#tokenizer-input');

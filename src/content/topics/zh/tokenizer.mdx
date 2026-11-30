@@ -64,16 +64,16 @@ import PartLink from '../../../components/common/PartLink.astro';
 <details class="aside">
 <summary>对照按字节、按字和按词的切法</summary>
 
-<TokenRoutes client:visible={{ rootMargin: "400px" }} />
+<TokenRoutes client:load />
 
 </details>
 
-<BoundaryCompare client:visible={{ rootMargin: "400px" }} />
+<BoundaryCompare client:load />
 
 <details class="aside" data-instant>
 <summary>进阶案例 · 一个罕见字的 UTF-8 字节怎样切开？</summary>
 
-<BpeLesson advanced client:visible />
+<BpeLesson advanced client:load />
 
 按词建表会遇到新词、人名、错字和变量名。没有回退机制时，它们可能共用未知编号。字节级 BPE 始终能退回单字节，因此即便词表没有完整的字，也能保留原文。
 

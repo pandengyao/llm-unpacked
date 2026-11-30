@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReadyControls from './ReadyControls.svelte';
   import { buildTrace,label } from './trace';
   let order = $state(0);
   const pairs = [['62','63'],['61','62']];
@@ -21,6 +22,8 @@
   }
   const word = wordPieces(sample.text);
 </script>
+
+<ReadyControls>
 <details class="compare">
   <summary>同样是 abc，BPE 和 WordPiece 会在哪儿切开？</summary>
   <div class="bench">
@@ -36,6 +39,8 @@
     <p>BPE 依顺位合并。WordPiece 从左向右取最长匹配，教学词表含 a、ab、##b、##c、##bc。## 标记词中的片段。<a href="https://huggingface.co/learn/llm-course/en/chapter6/6">编码算法 ↗</a></p>
   </div>
 </details>
+</ReadyControls>
+
 <style>
   .compare { margin:.8rem 0; border-block:1px solid var(--line); padding:.65rem 0; font:.88rem/1.55 var(--font-ui); }
   summary { cursor:pointer; font-weight:600; }

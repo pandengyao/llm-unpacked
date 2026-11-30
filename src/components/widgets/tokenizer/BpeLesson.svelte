@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReadyControls from './ReadyControls.svelte';
   import TokenBpe from '../TokenBpe.svelte';
   import { commonPhrases, longSentence, routesFor, sampleFor, selection, selectPhrase, tokenColor } from './examples';
   let { advanced = false }: { advanced?: boolean } = $props();
@@ -7,6 +8,8 @@
   const extent = Math.max(...cases.map(c => c.bytes));
   const text = $derived(advanced ? extra : $selection.text);
 </script>
+
+<ReadyControls>
 
 {#if advanced}
   <div class="extra" role="group" aria-label="进阶分词样本">
@@ -29,6 +32,8 @@
 {#key text}
   <TokenBpe sample={sampleFor(text)} id={advanced ? 'bpe-advanced' : 'bpe-studio'} onToken={advanced ? undefined : offset => selectPhrase(text,offset)} />
 {/key}
+
+</ReadyControls>
 
 <style>
   .comparison { padding:.65rem clamp(.55rem,1.7vw,1.15rem); background:var(--surface); border:1px solid var(--rule); border-radius:var(--r-lg); font:.85rem/1.4 var(--font-ui); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReadyControls from './ReadyControls.svelte';
   import weights from './embedding-rows.json';
   import { contextPairs, routesFor, selection, selectPhrase, tokenColor } from './examples';
   const encoder = new TextEncoder();
@@ -26,6 +27,8 @@
     moves++;
   }
 </script>
+
+<ReadyControls>
 
 <figure class="routes" aria-label="切分、查表与因果注意力">
   <header><div><small>切分对照</small><strong>同一串文字，四种边界</strong></div>
@@ -104,6 +107,8 @@
     <p>遮罩只表示每个查询位置允许看的键位置。单头共有 T(T+1)/2 个可见位置对，图中没有运行注意力计算。实际耗时取决于模型和内核。<a href={'https://huggingface.co/Qwen/Qwen3-0.6B/tree/'+weights.revision}>固定版本权重 ↗</a></p>
   </details>
 </figure>
+
+</ReadyControls>
 
 <style>
   .routes { margin:.9rem 0 1.5rem; border:1px solid var(--rule); border-radius:var(--r-lg); background:var(--surface); overflow:hidden; color:var(--ink); font:.85rem/1.45 var(--font-ui); }
