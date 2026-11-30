@@ -1,15 +1,19 @@
-type Rule = [string, string, number];
-export interface Sample { text: string; segments: string[]; expected: number[] }
+export type Rule = [string, string, number];
+export interface Sample { text: string; segments: string[]; expected: number[]; specials?: Record<number, number> }
 export interface Piece {
   hex: string; id: number; start: number; end: number; segment: number;
   depth: number; born: number; parents?: [Piece, Piece];
 }
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8', { fatal: true });
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+export function hexBytes(text: string) {
+  return Array.from(encoder.encode(text), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function label(hex: string) {
   const bytes = hex.match(/../g)!;
-  try { return decoder.decode(Uint8Array.from(bytes, (b) => parseInt(b, 16))).replaceAll(' ', '␣'); }
+  try { return decoder.decode(Uint8Array.from(bytes, (b) => parseInt(b, 16))).replaceAll(' ', '␣').replaceAll('\t', '⇥').replaceAll('\n', '↵').replaceAll('\r', '␍'); }
   catch { return bytes.join(' ').toUpperCase(); }
 }
 
@@ -18,10 +22,15 @@ export function label(hex: string) {
 export function buildTrace(sample: Sample, rules: Rule[], ids: Record<string, number>) {
   const nodes: Piece[] = [];
   const frames: { pieces: Piece[]; rank: number; joined: Piece[] }[] = [];
+  let offset = 0;
   for (const [segment, text] of sample.segments.entries()) {
-    for (const byte of encoder.encode(text)) {
-      const hex = byte.toString(16).padStart(2, '0');
-      nodes.push({ hex, id: ids[hex], start: nodes.length, end: nodes.length + 1, segment, depth: 0, born: 0 });
+    const special = sample.specials?.[segment];
+    const hex = hexBytes(text);
+    const symbols = special === undefined ? hex.match(/../g) ?? [] : [hex];
+    for (const item of symbols) {
+      const start = offset;
+      offset += item.length / 2;
+      nodes.push({ hex: item, id: special ?? ids[item], start, end: offset, segment, depth: 0, born: 0 });
     }
   }
   let pieces = nodes.slice();

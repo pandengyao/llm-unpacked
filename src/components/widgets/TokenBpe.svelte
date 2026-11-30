@@ -1,15 +1,14 @@
 <script lang="ts">
   import data from './token-bpe.json';
-  import { buildTrace, candidates, label, type Sample, type Piece } from './tokenizer/trace';
+  import { buildTrace, candidates, label, hexBytes, type Rule, type Sample, type Piece } from './tokenizer/trace';
   import Utf8Lens from './tokenizer/Utf8Lens.svelte';
   import { onMount } from 'svelte';
   import { reduced } from '../../lib/motion';
 
-  const rules = data.merges as [string, string, number][];
-  let { sample, id = 'bpe-studio', onToken }: {
-    sample: Sample; id?: string; onToken?: (offset: number) => void;
+  let { sample, id = 'bpe-studio', onToken, rules = data.merges as Rule[], ids = data.ids }: {
+    sample: Sample; id?: string; onToken?: (offset: number) => void; rules?: Rule[]; ids?: Record<string, number>;
   } = $props();
-  const trace = $derived(buildTrace(sample, rules, data.ids));
+  const trace = $derived(buildTrace(sample, rules, ids));
   // U+20000 outline: https://glyphwiki.org/glyph/u20000.svg
   const rareOutline = 'M 180 26 L 180 30 L 107 30 L 107 99 L 95 105 L 95 93 L 44 93 L 44 164 L 152 164 L 162 154 L 174 164 L 174 168 L 44 168 L 44 180 L 32 186 L 32 83 L 44 89 L 95 89 L 95 30 L 20 30 L 20 26 L 158 26 L 168 16 Z';
   const tones = ['var(--c-obj-1)', 'var(--c-obj-2)', 'var(--c-obj-3)', 'var(--c-obj-4)'];
@@ -22,7 +21,7 @@
   const options = $derived(candidates(frame.pieces, rules));
   let inspectedRank = $state<number | null>(null);
   const inspected = $derived(options.find(o => o.rank === inspectedRank));
-  const bytes = $derived(trace.frames[0].pieces.length);
+  const bytes = $derived(hexBytes(sample.text).length / 2);
   const characters = $derived.by(() => {
     let offset = 0;
     return Array.from(sample.text, (text, i) => {
@@ -61,7 +60,7 @@
     return { destroy() { animation.cancel(); } };
   }
   const notice = $derived.by(() => {
-    if (previous === step) return '虚线框里的两个片段最先合并。';
+    if (previous === step) return last ? '虚线框里的两个片段最先合并。' : '';
     const count = trace.frames[previous].pieces.length + ' → ' + frame.pieces.length + ' 段';
     if (Math.abs(previous - step) !== 1) return (previous < step ? '前进 ' : '退回 ') + Math.abs(previous-step) + ' 条规则，' + count + '。';
     const undo = previous > step;
@@ -97,6 +96,7 @@
   });
   function play() {
     if (playing) { playing = false; return; }
+    if (!last) return;
     if (step === last) reset();
     playing = true;
   }
@@ -106,7 +106,7 @@
     const timer = window.setTimeout(() => {
       move(next, false);
       if (next === last) playing = false;
-    }, 1150);
+    }, 700);
     return () => clearTimeout(timer);
   });
 </script>
@@ -119,15 +119,15 @@
   <header>
     <div><span class="source">Qwen3 · BPE</span><h3 id={id+"-title"}>{bytes} 字节 <span>→</span> {sample.expected.length}&nbsp;token</h3></div>
     <div class="transport">
-      <button class="play" type="button" onclick={play}>{playing ? 'Ⅱ 暂停' : step === last ? '↻ 重播' : '▶ 播放'}</button>
+      <button class="play" type="button" onclick={play} disabled={last===0}>{playing ? 'Ⅱ 暂停' : step === last ? '↻ 重播' : '▶ 播放'}</button>
       <button type="button" disabled={step===0} onclick={() => move(step-1)} aria-label="上一步" title="上一步">←</button>
       <button type="button" disabled={step===last} onclick={() => move(step+1)} aria-label="下一步" title="下一步">下一步 →</button>
     </div>
   </header>
   <div class="paper">
     <div class="paper-head"><b>原文</b><span>{#each characters as c}<span class:lit={c.start < focus.end && c.end > focus.start}>{#if c.text === '𠀀'}{@render rareGlyph()}{:else}{c.text}{/if}</span>{/each}</span><small class="live-count">{#if picked}<span>ID {picked.id} · </span>{/if}{step===last ? "最终" : "当前"} · {frame.pieces.length} 段</small></div>
-    <div class="canvas" bind:this={viewport} role="region" aria-label="合并树，宽图可横向滚动" tabindex={bytes > 6 ? 0 : undefined}>
-      <div class="sheet" style={'--natural:' + width * 1.10 + 'px;--minimum:' + (bytes > 24 ? width : bytes * 38 + 16) + 'px'}>
+    <div class="canvas" bind:this={viewport} role="region" aria-label="合并树，宽图可横向滚动" tabindex="0">
+      <div class="sheet" style={'--natural:' + width * 1.10 + 'px;--minimum:' + (bytes > 24 ? width : bytes * 46 + 16) + 'px'}>
         <div class="pieces" class:moving={animateStep} style:margin-inline={margin/width*100+'%'} role="group" aria-label="当前切分，点片段查看真实词表编号">
           {#each frame.pieces as p (p.start)}
             <button type="button" style:left={p.start/bytes*100+'%'} style:width={'calc('+(p.end-p.start)/bytes*100+'% - 2px)'} style:--tone={tone(p)}
@@ -167,7 +167,7 @@
     <div class="key"><span><i></i>点片段查 ID</span>{#if options.length}<span><i class="dashed"></i>下一对 · 顺位 {fmt(options[0].rank+1)}</span>{/if}{#if segmentStarts.length}<span>竖虚线为预切分边界</span>{/if}</div>
   </div>
   <div class="control">
-    <label>规则 <strong>{step} / {last}</strong><input id={id+"-step"} type="range" min="0" max={last} value={step} aria-label="已应用的合并规则" aria-valuetext={'第 '+step+' 条，共 '+last+' 条'} oninput={e => move(+e.currentTarget.value,true,false)} /></label>
+    <label>规则 <strong>{step} / {last}</strong><input id={id+"-step"} type="range" min="0" max={last} disabled={last===0} value={step} aria-label="已应用的合并规则" aria-valuetext={'第 '+step+' 条，共 '+last+' 条'} oninput={e => move(+e.currentTarget.value,true,false)} /></label>
     <div class="ends"><button type="button" onclick={() => move(0)}>回到字节</button><button type="button" onclick={() => move(last)}>看最终切分</button></div>
   </div>
   <details class="rules" ontoggle={e => { if(e.currentTarget.open) playing=false; else inspectedRank=null; }}>
@@ -186,10 +186,10 @@
   </details>
   <Utf8Lens text={sample.text} pause={() => playing=false} />
   <div class="result">
-    <div class="inspect"><b>{label(focus.hex)}</b> → ID <b>{focus.id}</b><span>字节区间 [{focus.start}, {focus.end})</span></div>
+    <div class="inspect"><b>{label(focus.hex)}</b> → ID <b>{focus.id}</b><span>字节 [{focus.start}, {focus.end}) · {focus.hex.match(/../g)?.join(' ').toUpperCase()}</span></div>
     <p class="status" aria-live={playing ? 'off' : 'polite'}>{notice}{step === last ? ' 已没有可用的相邻合并规则。' : ''}</p>
   </div>
-  <figcaption>平均 {(bytes/frame.pieces.length).toFixed(1)} 字节／段 · 合并表前 {fmt(frame.rank+1)} 条 · {fmt(256+frame.rank+1)} 个普通词条（含 256 个字节）</figcaption>
+  <figcaption>平均 {(bytes/frame.pieces.length).toFixed(1)} 字节／段 · 编码时取用已有词条</figcaption>
 </figure>
 
 <style>
@@ -199,7 +199,7 @@
   header,.control { justify-content: space-between; gap: .65rem 1rem; flex-wrap: wrap; }
   .studio h3 { font-size: 1.45rem; line-height: 1.35; margin: .12rem 0 0; }
   .source { color: var(--soft); font: .76rem var(--font-code); }
-  button { font: inherit; color: var(--ink); cursor: pointer; }
+  button { min-height:44px; min-width:44px; font: inherit; color: var(--ink); cursor: pointer; }
   .ends button { background: none; border: 0; padding: .3rem .6rem; border-radius: .4rem; }
   .paper { border-block: 1px solid var(--line); background-color: var(--diagram-bg); background-image: radial-gradient(var(--grid-line) 1px,transparent 1px); background-size: 12px 12px; }
   .paper-head { gap: .8rem; padding: .9rem 1.5rem 0; }
@@ -230,15 +230,15 @@
   .key span { gap: .35rem; } .key i { width: 12px; height: 9px; border: 1px solid var(--fig-ink); border-radius: 2px; } .key i.dashed { border-style: dashed; }
 
   .transport { gap: .35rem; }
-  .transport button { min-height: 2.15rem; padding: .35rem .65rem; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); }
+  .transport button { min-height: 44px; padding: .35rem .65rem; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); }
   .transport .play { min-width: 4.2rem; background: var(--brand); color: var(--surface); border-color: var(--brand); }
   button:disabled { opacity: .43; cursor: default; }
   button:hover:enabled { box-shadow: inset 0 0 0 1px var(--brand-line); }
   .control label { display: grid; grid-template-columns: auto auto; flex: 1 1 7rem; gap: .1rem .5rem; font-size: .75rem; color: var(--soft); }
   .control label strong { justify-self: end; font-variant-numeric: tabular-nums; }
-  .control input { width: 100%; margin: 0; grid-column: 1/-1; accent-color: var(--brand); }
+  .control input { min-height:44px; width: 100%; margin: 0; grid-column: 1/-1; accent-color: var(--brand); }
   .ends { gap: .1rem; } .ends button { color: var(--brand); font-size: .78rem; }
-  .pieces { position:relative; height:2.15rem; margin-block:.65rem .42rem; }
+  .pieces { position:relative; height:44px; margin-block:.65rem .42rem; }
   .pieces button { position:absolute; height:100%; border:1px solid color-mix(in srgb,var(--tone) 65%,var(--surface)); background:color-mix(in srgb,var(--tone) 12%,var(--surface)); color:var(--ink); border-radius:4px; padding:0 1px; font:600 .85rem var(--font-code); white-space:nowrap; }
   .pieces [aria-pressed=true] { border-color:var(--fig-ink); }
   @media(prefers-reduced-motion:no-preference) { .pieces.moving button { transition:width var(--dur-3) var(--ease-move); } }
@@ -253,7 +253,7 @@
   .live-count { margin-left:auto; white-space:nowrap; font:600 .84rem var(--font-code); }
   .paper-head { padding-right:1.4rem; }
   .rules { padding:.55rem clamp(.85rem,2vw,1.5rem); border-bottom:1px solid var(--line); }
-  .rules summary { width:fit-content; cursor:pointer; color:var(--brand); font-weight:600; font-size:.8rem; }
+  .rules summary { min-height:44px; line-height:44px; width:fit-content; cursor:pointer; color:var(--brand); font-weight:600; font-size:.8rem; }
   .rules summary small { color:var(--soft); margin-left:.35rem; font-weight:400; }
   .rank-list { display:flex; flex-wrap:wrap; gap:.3rem; padding-top:.6rem; }
   .rank-list button,.apply { border:1px solid var(--rule); border-radius:.35rem; background:var(--bg); padding:.3rem .55rem; }
@@ -266,11 +266,11 @@
   .node.preview rect { stroke:var(--fig-ink); stroke-width:3; }
   .transport button { padding-inline:.55rem; }
   .paper-head { justify-content:space-between; }
-  .paper-head > span { flex:1; }
+  .paper-head > span { flex:1; min-width:0; overflow-wrap:anywhere; }
   @media(max-width:45rem) {
     header { display:grid; grid-template-columns:1fr auto; align-items:center; gap:.4rem; }
     .transport { gap:.18rem; }
-    .transport .play { min-width:0; }
+    .transport .play { min-width:44px; }
     .transport button { padding:.3rem .35rem; font-size:.79rem; }
     .paper-head { padding:.55rem .85rem 0; }
     .control { display:flex; flex-wrap:wrap; }

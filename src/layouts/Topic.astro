@@ -68,6 +68,8 @@ const toc = headings.filter((h: any) => h.depth === 2);
       )}
     </header>
 
+    <slot name="lead-experiment" />
+
     {essence[partId] && (
       <section class="essence" aria-label="本质">
         <p class="e-label">本质</p>

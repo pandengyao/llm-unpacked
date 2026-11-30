@@ -32,9 +32,9 @@
 
 <style>
   .lens { padding:.55rem clamp(.85rem,2vw,1.5rem); border-bottom:1px solid var(--line); background:var(--surface); }
-  summary { width:fit-content; cursor:pointer; font-weight:600; font-size:.8rem; color:var(--brand); }
+  summary { min-height:44px; line-height:44px; width:fit-content; cursor:pointer; font-weight:600; font-size:.8rem; color:var(--brand); }
   .letters,.octets,.assembly { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin:.55rem 0; }
-  button { color:var(--ink); font:inherit; background:var(--bg); border:1px solid var(--rule); border-radius:.35rem; padding:.25rem .55rem; cursor:pointer; }
+  button { min-width:44px; min-height:44px; color:var(--ink); font:inherit; background:var(--bg); border:1px solid var(--rule); border-radius:.35rem; padding:.25rem .55rem; cursor:pointer; }
   .letters button[aria-pressed=true] { border-color:var(--brand); background:var(--brand-wash); }
   .caption,.assembly > span { font-size:.75rem; color:var(--soft); }
   .octets button { flex:1 1 4.5rem; max-width:8.6rem; padding:.4rem .2rem; }

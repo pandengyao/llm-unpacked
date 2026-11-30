@@ -5,6 +5,10 @@ takeaway: 分词决定模型要读多少个位置，以及每个位置从 Embedd
 tags: [模型内部, 输入]
 ---
 import '../../../components/widgets/tokenizer/tokenizer-page.css';
+import TutorialReplay from '../../../components/widgets/tokenizer/TutorialReplay.svelte';
+import TutorialComparison from '../../../components/widgets/tokenizer/TutorialComparison.svelte';
+import TutorialLookup from '../../../components/widgets/tokenizer/TutorialLookup.svelte';
+import TutorialQuiz from '../../../components/widgets/tokenizer/TutorialQuiz.svelte';
 import BpeLesson from '../../../components/widgets/tokenizer/BpeLesson.svelte';
 import BoundaryCompare from '../../../components/widgets/tokenizer/BoundaryCompare.svelte';
 import TokenRoutes from '../../../components/widgets/tokenizer/TokenRoutes.svelte';
@@ -16,7 +20,9 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 ## 看一条边界怎样消失
 
-<BpeLesson client:load />
+先看虚线框标出的相邻片段，再点「下一步」。
+
+<TutorialReplay client:load />
 
 <details class="aside">
 <summary>规则从哪里来？为什么有些边界会留下？</summary>
@@ -31,9 +37,31 @@ import PartLink from '../../../components/common/PartLink.astro';
 
 <span id="它改了哪一处"></span>
 
+## 同一段文字，两种切法
+
+看哪条边界只出现在一边。切到「英文子词」，对照两边怎样处理 Tokenization。
+
+<TutorialComparison client:load />
+
+<details class="aside">
+<summary>这两列用的是什么词表？</summary>
+
+左列是 Qwen3-0.6B 的字节级 BPE，右列是多语 BERT 的 WordPiece。两列读入同一份显示文本，关闭额外特殊 token。词表和预处理也会影响差异。输入使用 NFC 时，字节坐标对应规范化后的文本。[Qwen3 配置](https://huggingface.co/Qwen/Qwen3-0.6B/blob/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json) · [多语 BERT 配置](https://huggingface.co/google-bert/bert-base-multilingual-cased/blob/3f076fdb1ab68d5b2880cb87a0886f315b8146f8/tokenizer.json)
+
+</details>
+
 ## 同一串文字，模型要读几行
 
-<TokenRoutes client:load />
+点一个 token，看它查哪一行、排在序列第几位。
+
+<TutorialLookup client:load />
+
+<details class="aside">
+<summary>对照按字节、按字和按词的切法</summary>
+
+<TokenRoutes client:visible={{ rootMargin: "400px" }} />
+
+</details>
 
 <BoundaryCompare client:visible={{ rootMargin: "400px" }} />
 
@@ -79,7 +107,41 @@ ByT5 直接在 UTF-8 字节上训练 Transformer，在拼写和噪声任务上�
 
 </details>
 
-## 换一个情境想想
+## 先猜再验证
+
+<TutorialQuiz client:visible={{ rootMargin: "400px" }} />
+
+### 自检
+
+<details class="aside">
+<summary>在「模型42，启动！」里，4 和 2 之间是哪种边界？</summary>
+
+[切到「正则预切分」](#tokenizer-workbench)。4 和 2 是两个预切分段，中间的虚线会一直保留。「，启动」内部的逗号与「启动」则是同一预切分段中的两个 token。
+
+</details>
+
+<details class="aside">
+<summary>「大语言模型」前进一步，哪两个字节合成了一块？</summary>
+
+切回短语，在[合并树](#bpe-studio)点一次「下一步」。E8 + AF 合成 E8 AF，片段数从 15 变为 14。点「上一步」恢复这条边界。
+
+</details>
+
+<details class="aside">
+<summary>把混合句里的 👋 单独输入，它会占几格？</summary>
+
+单独输入占 1 格。混合句里的前导空格参与合并，原来的 4 个 emoji 字节分到了两个 token。在[输入区](#tokenizer-workbench)点「单独切一下 👋」验证。
+
+</details>
+
+<details class="aside">
+<summary>「模型模型」的两个位置会查同一行 Embedding 吗？</summary>
+
+会。[输入「模型模型」](#tokenizer-workbench)，分别点两个位置。两者都查第 104949 行，因果遮罩中可见的前文长度随位置而变。
+
+</details>
+
+### 换一个情境想想
 
 <Predict client:visible={{ rootMargin: "400px" }}
   prompt="词表从 5 万扩到 15 万，同一段中文切得更短。在稠密 Transformer 中，处理这段文本一定更便宜吗？"
