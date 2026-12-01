@@ -1,0 +1,60 @@
+/* 分词页九张图的公共样式。每张图自己的样式在 scenes.css。
+   颜色：token、字符、预切分块这些“同一类的不同个体”用区分色（--c-obj-*），其余用中性灰。 */
+.bpe {
+  --o1: var(--c-obj-1); --o2: var(--c-obj-2); --o3: var(--c-obj-3); --o4: var(--c-obj-4);
+  --o1-ink: var(--c-obj-1-ink); --o2-ink: var(--c-obj-2-ink); --o3-ink: var(--c-obj-3-ink); --o4-ink: var(--c-obj-4-ink);
+  --o1-wash: color-mix(in srgb, var(--c-obj-1) 13%, var(--surface));
+  --o2-wash: color-mix(in srgb, var(--c-obj-2) 13%, var(--surface));
+}
+:root[data-theme='dark'] .bpe {
+  --o1-wash: color-mix(in srgb, var(--c-obj-1) 26%, var(--surface));
+  --o2-wash: color-mix(in srgb, var(--c-obj-2) 26%, var(--surface));
+}
+.bpe .fig-label { margin: 0 0 0.75rem; font-size: 0.8rem; color: var(--soft); letter-spacing: 0.02em; }
+.bpe .stage {
+  position: relative; min-height: 7rem; padding: 1.25rem 1.1rem; overflow: hidden;
+  border: 1px solid var(--hair); border-radius: var(--r-md); background-color: var(--diagram-bg);
+  contain: layout paint;
+}
+.bpe .cap { min-height: 5.4em; margin: 0.9rem 0.15rem 0.6rem; color: var(--ink); font-family: var(--font-serif); font-size: 0.98rem; line-height: 1.8; text-wrap: pretty; }
+.bpe .cap:empty { display: none; }
+.bpe .cap b { font-weight: 650; }
+.bpe .cap code { font-family: var(--font-code); font-size: 0.86em; background: var(--fig-fill); padding: 1px 5px; border-radius: 4px; }
+.bpe .ctl { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.bpe .ctl:empty { display: none; }
+.bpe .ctl input[type='range'] { flex: 1; min-width: 8rem; accent-color: var(--brand); margin: 0 0.35rem; }
+.bpe .ctl .count { font-variant-numeric: tabular-nums; color: var(--soft); font-size: 0.84rem; min-width: 4.5em; text-align: right; }
+.bpe .chip-btn.primary { min-width: 5.2rem; background: var(--brand); border-color: var(--brand); color: var(--surface); }
+.bpe .chip-btn.primary:hover { color: var(--surface); filter: brightness(1.08); }
+.bpe .seg { display: inline-flex; gap: 0.35rem; }
+.bpe .seg button.on, .bpe .pick button.on { background: var(--brand-wash); border-color: var(--brand); color: var(--brand); }
+.bpe .pick { display: flex; gap: 0.45rem; margin: 0 0 0.75rem; flex-wrap: wrap; align-items: center; }
+.bpe .pick .sep { width: 1px; height: 1.4rem; background: var(--line); margin: 0 0.2rem; }
+.bpe .pick .tag, .bpe .ctl .label { font-size: 0.78rem; color: var(--soft); }
+
+/* token 方块 */
+.bpe .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; position: relative; }
+.bpe .chip { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 28px; height: 38px; padding: 0 8px;
+  border: 1.5px solid var(--fig-line); border-radius: 7px; background: var(--surface); color: var(--fig-ink); font-size: 1rem; white-space: pre; line-height: 1.1; }
+.bpe .chip .t { font-family: var(--font-ui); }
+.bpe .chip.code .t { font-family: var(--font-code); font-size: 0.78rem; letter-spacing: 0.02em; }
+.bpe .chip.part { border-style: dashed; color: var(--fig-text); background: transparent; }
+.bpe .chip .id { position: absolute; top: 42px; font-family: var(--font-code); font-size: 0.68rem; color: var(--fig-text); opacity: 0; transition: opacity var(--dur-2); }
+.bpe .show-ids .chip .id { opacity: 1; }
+.bpe .show-ids .row { margin-bottom: 18px; row-gap: 24px; }
+.bpe .chip.hot { border-color: var(--o1); background: var(--o1-wash); }
+.bpe .chip.born { animation: bpe-born 0.9s ease-out; }
+@keyframes bpe-born { from { background: var(--o1-wash); border-color: var(--o1); } to { background: var(--surface); border-color: var(--fig-line); } }
+
+.bpe .badge { position: absolute; transform: translateX(-50%); font-family: var(--font-code); font-size: 0.7rem; color: var(--fig-text); background: var(--surface);
+  border: 1px solid var(--fig-line); border-radius: 10px; padding: 0 6px; line-height: 18px; white-space: nowrap; transition: opacity var(--dur-2), background var(--dur-2), color var(--dur-2), border-color var(--dur-2); }
+.bpe .badge.none { color: var(--fig-soft); border-style: dashed; }
+.bpe .badge.best { background: var(--o1); border-color: var(--o1); color: #fff; }
+
+.bpe .label { font-size: 0.8rem; color: var(--fig-text); }
+.bpe .sp { color: var(--fig-soft); }
+.bpe .muted { color: var(--fig-text); }
+@media (prefers-reduced-motion: reduce) { .bpe .chip.born { animation: none; } }
+
+/* 页尾“用自己的句子试试”里的分词工作台：原来的页面级样式里给它定义过内边距 */
+#tokenizer-workbench { --tk-pad: clamp(1rem, 2.7vw, 2rem); }

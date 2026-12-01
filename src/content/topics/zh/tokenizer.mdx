@@ -1,154 +1,119 @@
 ---
-title: 从字节到 token
-question: “人工智能”和“大语言模型”分别会切成几段？
-takeaway: 分词决定模型要读多少个位置，以及每个位置从 Embedding 表里取哪一行。字节级 BPE 用 256 个字节兜底，再按学好的规则合并相邻片段。多收录常见组合往往能缩短序列，也会增大词表相关的参数和输出投影开销。
+title: BPE 分词：一句话怎样变成 11 个编号
+question: Qwen3 为什么把“我喜欢吃苹果。Tokenization is unbelievably useful.”切成 11 块？
+takeaway: 分词把文本变成一串编号，每个编号是嵌入矩阵的一个行号。字节级 BPE 从 256 个字节出发，训练时一轮轮把当前最常见的相邻一对合成新 token，留下一张有先后顺序的规则表。切新文本时不再数次数，只按这张表的先后重放合并，而且只在预切分划出的块内合并。规则越多，序列通常越短，代价是词表和嵌入矩阵越大。
 tags: [模型内部, 输入]
 ---
-import '../../../components/widgets/tokenizer/tokenizer-page.css';
-import TutorialReplay from '../../../components/widgets/tokenizer/TutorialReplay.svelte';
-import TutorialComparison from '../../../components/widgets/tokenizer/TutorialComparison.svelte';
-import ContextStudy from '../../../components/widgets/tokenizer/ContextStudy.svelte';
-import TutorialLookup from '../../../components/widgets/tokenizer/TutorialLookup.svelte';
-import TutorialQuiz from '../../../components/widgets/tokenizer/TutorialQuiz.svelte';
-import BpeLesson from '../../../components/widgets/tokenizer/BpeLesson.svelte';
-import BoundaryCompare from '../../../components/widgets/tokenizer/BoundaryCompare.svelte';
-import TokenRoutes from '../../../components/widgets/tokenizer/TokenRoutes.svelte';
-import CorpusChart from '../../../components/widgets/tokenizer/CorpusChart.astro';
-import Predict from '../../../components/common/Predict.svelte';
-import PartLink from '../../../components/common/PartLink.astro';
+import BpeFigure from '../../../components/widgets/bpe/BpeFigure.svelte';
+import TokenizerWorkbench from '../../../components/widgets/tokenizer/TokenizerWorkbench.svelte';
 
-<span id="亲手把它弄坏"></span>
+模型内部做的是数值计算：向量和矩阵的乘加，只能处理数字。你输入的每一句话，进模型之前都要先变成一串整数。这一步叫分词，做这件事的程序叫分词器（tokenizer）。
 
-## 看一条边界怎样消失
+我们用一句话从头跟到尾，看 Qwen3 的分词器怎样处理它。先看结果：
 
-先看虚线框标出的相邻片段，再点「下一步」。
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s0" label="图 1　从文字到编号" />
 
-<TutorialReplay client:load />
+这句话有 43 个字符，切完是 11 块。“我喜欢”是一块，“吃”单独一块；Tokenization 被拆成两块，unbelievably 也被拆成两块，而且拆在一个看起来很奇怪的位置。
 
-<details class="aside">
-<summary>规则从哪里来？为什么有些边界会留下？</summary>
+为什么是这 11 块？编号 109366、99405 又是从哪来的？要回答这两个问题，得先回到最开始：把文字变成数字，到底该按多大的单位来切。
 
-**训练时数频率，编码时查排名。** BPE（Byte-Pair Encoding）训练时统计语料中的相邻对，选频次最高的一对，把不重叠的出现位置合并，再重新计数。例如语料里有三份 `ab`、一份 `abc`、一份 `ac`，第一轮 `a+b` 出现四次，合并后少四个位置。这是贪心选择，没有全局最优保证。经典算法在初始符号确定后用合并次数控制词表规模。新建一个词条，词表就多一行。 [Sennrich 等，2016，§3.2、Algorithm 1](https://aclanthology.org/P16-1162/)
+## 切多细？
 
-**编码时词表已经固定。** 图中每一步启用当前样本里用得上的下一条规则，同一条规则可以一次合并多处。树上实线连着已经合出的片段，淡虚线是后续连接。十六进制表示尚未拼成完整字符的字节，␣ 表示空格。点任一当前片段可查看编号和起止字节（从 0 开始，右端不含）。
+最直接的办法是选一种单位，给每种可能的单位编一个号。下图是同一句话按四种单位切的结果，点图下方的按钮切换：
 
-**预切分限制了可合并的位置。** Qwen3 先用正则预切分，连续字母（含汉字）、数字、标点和空白的处理方式不同，字母串前也可带一个空格或其他符号。完整例句实际分成三段：`大语言模型把文字切成`、`␣token`、`，再查表变成向量`。段内合并、段间保留边界。单独的 `token` 是 ID 5839，带前导空格则是 ID 3950，模型要从训练中学习两者的联系。 [Qwen3 分词器配置](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/tokenizer.json)
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="sc" label="图 2　同一句话的四种切法" />
 
-</details>
+两头各有各的问题。按字节切，词表只要 256 项，什么文本都能表示，但这句话要 57 个 token。token 越多，模型要处理的位置就越多，计算量和显存占用通常也越大；同样长的上下文窗口，切得越碎，能装下的原文越少。按词切，这句话只要 10 个 token，但词表要收下所有可能出现的词，run、runs、running 各占一项；新词、错别字、人名总有漏掉的，遇到了只能换成一个“未知词”标记，原文的区别就丢了。中文没有空格，按词切之前还得先做一次中文分词。
 
-<span id="它改了哪一处"></span>
+BPE 走的是中间路线。本文讲的是 Qwen3 用的字节级 BPE：**常见的串合成一个 token，少见的串留成几个小块，最细是单个字节**。这句话被它切成 11 块，和按词切差不多短，又不需要用“未知词”标记去顶替没见过的文本。
 
-## 同一段文字，两种切法
+那么问题来了：哪些串算“常见”？要拆到什么程度？BPE 的回答是：都从大量文本里数出来。开始数之前，先定下最小的单位。
 
-看哪条边界只出现在一边。切到「英文子词」，对照两边怎样处理 Tokenization。
+## 起点：256 个字节
 
-<TutorialComparison client:load />
+文本存进计算机，本来就是一串字节。常用的编码 UTF-8 规定：英文字母占 1 个字节，常用汉字占 3 个，大多数 emoji 占 4 个。
 
-<details class="aside">
-<summary>这两列用的是什么词表？</summary>
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s1" label="图 3　字符拆成 UTF-8 字节" />
 
-左列是 Qwen3-0.6B 的字节级 BPE，右列是多语 BERT 的 WordPiece。两列读入同一份显示文本，关闭额外特殊 token。词表和预处理也会影响差异。输入使用 NFC 时，字节坐标对应规范化后的文本。[Qwen3 配置](https://huggingface.co/Qwen/Qwen3-0.6B/blob/c1899de289a04d12100db370d81485cdf75e47ca/tokenizer.json) · [多语 BERT 配置](https://huggingface.co/google-bert/bert-base-multilingual-cased/blob/3f076fdb1ab68d5b2880cb87a0886f315b8146f8/tokenizer.json)
+为什么不从字符开始？从字符开始也可以，但要多做一个选择：只收训练语料里见过的字符，没见过的字就无法表示；预先收下所有字符，起点就要十几万项（Unicode 收录的字符已经超过 15 万个），而且每年还在增加。字节只有 256 种，不用先列全所有字符，任何 UTF-8 文本都能拆开。这种做法叫字节级 BPE，GPT-2 用的就是它（Radford 等，2019）。
 
-</details>
+代价是一个汉字一开始要占 3 个 token，序列比按字符切还长。哪些字节应该先合起来？
 
-## 上下文变了，边界会变吗？
+## 训练：反复合并最常见的一对
 
-<ContextStudy client:load />
+有了 256 个起点，接下来要决定往词表里加什么。注意，这里训练的是分词器，学的是合并规则；还没有训练语言模型，也没有给任何 token 学向量。BPE 的做法很朴素：数一数语料里哪两块最常挨在一起，把它们合成一块，记下来；然后再数，再合并。
 
-## 同一串文字，模型要读几行
+真实的训练语料要大得多。我们先用一个只有四个词的小语料手算一遍。为了看得清楚，这里有三个简化：从字母而不是字节开始；只数每个词内部的相邻对，不跨词（真实分词器靠后面要讲的预切分来划这个边界）；学满 8 条规则就停（真实训练也是事先定好词表大小，学够了就停）。
 
-点一个 token，看它查哪一行、排在序列第几位。
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s2" label="图 4　在小语料上训练 BPE" />
 
-<TutorialLookup client:load />
+为什么偏偏挑最常见的一对？看图下方那条语料长度：每合并一处，语料就少一块。这一对的出现位置互不重叠时，少掉的块数就等于它出现的次数；aaa 这种重叠的情况会少一些，因为重叠的两处不能同时合并。所以挑出现次数最多的一对，通常就是让这一步缩得最多。这是一种贪心做法：每一步只看当前的计数，不保证最后的总块数最少。BPE 原本就是一种数据压缩算法（Gage，1994），后来被用来切分词语（Sennrich 等，2016）。
 
-<details class="aside">
-<summary>对照按字节、按字和按词的切法</summary>
+训练留下来的是一张**有先后顺序的规则表**。新合出来的符号按学到的先后领编号。Qwen3 也是这样：256 个字节占 0–255 号，第 n 条规则合出的 token 就是第 255 + n 号。分词器文件 tokenizer.json 里的 `merges` 存的是规则，`vocab` 存的是编号。
 
-<TokenRoutes client:load />
+规则表有了。拿到一段训练时没见过的文本，该怎么用它来切？
 
-</details>
+## 切新文本：按规则的顺序重放
 
-<BoundaryCompare client:load />
+切新文本时不再数次数，只查规则表。方法只有一条：**在当前所有相邻对里，找排名最靠前的那条规则，合并；然后再找，直到没有能用的规则。**
 
-<details class="aside" data-instant>
-<summary>进阶案例 · 一个罕见字的 UTF-8 字节怎样切开？</summary>
+为什么要按排名，而不是挑最长的片段，或者找一种 token 最少的切法？因为两个能合并的相邻对可能共用中间一块，先合哪一边，会改变后面还能合什么。按训练时的先后来定优先级，就是把训练时的合并顺序搬过来用。同一条规则在好几处都能用时，从左往右合并，重叠的两处不能同时合（Qwen3 把 aaaaa 切成 aaaa 和 a）。这些约定定死以后，同一段输入每次切出来都一样。
 
-<BpeLesson advanced client:load />
+先用刚才那 8 条规则切一个语料里没有的词 lowest，再换成 Qwen3 的 151,387 条规则：
 
-按词建表会遇到新词、人名、错字和变量名。没有回退机制时，它们可能共用未知编号。字节级 BPE 始终能退回单字节，因此即便词表没有完整的字，也能保留原文。
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s3" label="图 5　按规则表切新文本" />
 
-逐字用 Qwen3 切分，GB2312 一级字库的 3,755 个常用字中，3,753 个各占一个 token。二级字库的 3,008 个字中，120 个需要两段。“龘”写成 UTF-8 是 `E9 BE 98`，最终切成 `E9 BE | 98`。两个片段合起来才能解码成这个字。扩展 B 区的 U+20000 用三段。[U+20000 字形来源](https://glyphwiki.org/wiki/u20000)拆分后，模型要在多个位置上整合这个字的信息。<PartLink id="embedding" label="继续看 Embedding 怎样把编号变成向量" />。
+lowest 从没在语料里出现过，但 low 和 est 都学过，于是被切成 low 和 est 两块。BPE 就是这样处理新词的：拆成学过的片段，实在没有可用的规则，就停在单个字节。
 
-</details>
+unbelievably 被切成 unbelie 和 vably，原因也在这里：规则只记录训练时哪一对先被合并，不懂构词法，所以不会按 un、believ、ably 来拆。另外注意规则轴上的点：每一步用到的规则都不会比上一步靠前（同一条规则可以连用几次，比如 abab 会连用两次 a + b）。也就是说，切新文本就是把训练时合成这些片段的过程按原来的顺序再走一遍。
 
-<span id="为什么是这个形式"></span>
+不过到这里还差一步。如果把整句话直接交给这个过程，句号可能和前面的字母合在一起，空格也可能和前后的词粘成各种组合。所以真实的分词器在合并之前，会先把句子划成几段。
 
-## 词表变大，序列能缩短多少
+## 合并之前，先预切分
 
-<Predict client:load
-  prompt="用 Qwen3 切本站讲解里的汉字，平均每个汉字占几个 token？"
-  options={["1 个，每个字占一格", "2～3 个，每个字拆成几段", "不到 1 个，常见组合共用一格"]}
-  answer={2} explain="这份语料平均每字 0.69 个 token。“语言”和“模型”都能合成一个。换一个词表，结果会变。" />
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s4" label="图 6　预切分，再在块内合并" />
 
-<CorpusChart />
+预切分用的是一个正则表达式（在这之前，Qwen3 还会先做一次 Unicode NFC 规范化：同一个字符在 Unicode 里有时有两种写法，比如 é 可以是一个字符，也可以是 e 加一个组合重音符，规范化会把它们统一成前一种）。划出来的**预切分块**只是合并的范围，还不是最终的 token。和这句话有关的规则是：一串字母（汉字也算字母）前面可以带一个既不是字母、也不是数字或换行的字符，比如空格；数字一次只匹配一位；连在一起的标点另算一块。正则还单独处理英语的 's、'll 这类缩写和各种空白。BPE 只在每个预切分块内部合并。
 
-<details class="aside">
-<summary>核对词表、Embedding 参数与测量口径</summary>
+这样能挡住很多跨边界的组合。比如 dog. 会先分成 dog 和句号两块，词表里就不会出现“dog.”“dog!”“dog?”，dog 不必和每种标点各学一遍。但这不等于标点总是单独成块：这句话里的“。”符合“字母串前面带一个字符”的条件，和 Tokenization 进了同一块。进同一块只是允许合并，规则表里没有能把“。”和后面字母合起来的规则，最后它还是自己一个 token。
 
-Qwen3 在这份语料上用了纯字节方案约 **23%** 的位置。GPT-2 的训练语料以英文为主，在这里平均每字需要 2.14 个 token。词表大小和训练语料都会影响结果。
+反过来，边界一旦划定，跨边界的组合再常见也合不起来。数字一位一块，所以 2026 永远是 4 个 token，规则表里学不到“2026”这个 token。
 
-GPT-2 有 256 个基础字节、50,000 次合并和 1 个结束符，共 50,257 项。Qwen3 有 151,643 个普通词条（256 + 151,387），特殊 token 从 ID 151,643 起排，包括 `<|im_start|>` 和 `<|endoftext|>`。Qwen3-0.6B-Base 另有 22 个特殊项，对话版有 26 个；两者普通词表和合并规则相同。
+还有一个问题：规则表要学多长？Qwen3 学了 151,387 条。少学一些会怎样？
 
-Qwen3-0.6B 的配置预留 151,936 行。Base 版最后 271 行、对话版最后 267 行没有对应的 token。每行 1,024 维，总计 **151,936 × 1,024 = 155,582,464** 个参数，约占 0.6B 模型的四分之一。输入表和输出头共用权重（`tie_word_embeddings = true`）。[模型配置](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json)
+## 规则越多，切得越粗
 
-语料按仓库快照取汉字连成一串，两种分词器均不额外添加特殊 token。[复算语料统计](https://github.com/pandengyao/llm-unpacked/blob/main/scripts/tokenizer/corpus_count.py) · [GPT-2 分词器](https://huggingface.co/openai-community/gpt2/blob/main/tokenizer.json)
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s5" label="图 7　只用前 N 条规则" />
 
-</details>
+允许的规则越多，能执行的合并就越多，这句话从 57 个 token 一路降到 11 个。但每多一条规则，词表就多一项，模型的嵌入矩阵就多一行，输出端给每个 token 打分的计算也多一份。Qwen3-0.6B 的嵌入矩阵有 151,936 行、1024 列，约 1.56 亿个参数，占全部参数的 26%（它的输出层和嵌入层共用这个矩阵）。所以词表大小是在序列长度和参数量之间做的取舍：模型越小，词表占的比例越大。
 
-<details class="aside">
-<summary>为什么不一直用字节？</summary>
+切分的代价看清了。这些编号进了模型以后，又是怎么用的？
 
-ByT5 直接在 UTF-8 字节上训练 Transformer，在拼写和噪声任务上表现稳健。同样的文本通常占用更多位置，训练与推理也要处理更长的序列。是否值得，取决于语言、任务和计算预算。[Xue 等，ByT5](https://arxiv.org/abs/2105.13626)
+## 回到这 11 个数字
 
-</details>
+分词的结果是一串编号。编号本身没有含义，它只是嵌入矩阵的行号：模型拿 104167 去取第 104167 行，得到“苹果”的向量。0–255 号是基础字节；256–151,642 号是合并出来的 token，在这一段里，编号越小，表示对应的规则学得越早。这些行里的数值是另一种训练的结果：训练语言模型时学出来的，和分词器训练无关。分词器只决定怎么切、编几号。
 
-## 先猜再验证
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s6" label="图 8　编号就是嵌入矩阵的行号" />
 
-<TutorialQuiz client:load />
+所以分词器和模型是配套的：同一个编号，换一个分词器就可能指向另一个 token，模型取到的那一行就完全不对了。
 
-### 自检
+256 个字节加上 151,387 个合并出来的 token，是 0–151,642 号。从 151,643 号起还有二十多个 token 不是合并出来的，而是直接加进词表的，比如 `<|im_start|>`（151644 号）和 `<|im_end|>`（151645 号），用来标记对话里一条消息的开始和结束。分词器会先把它们原样认出来，不拆成字节。嵌入矩阵有 151,936 行，比分词器分配出去的编号还多；多出来的行没有对应任何 token，但里面一样有数值。
+
+模型的输入单位是 token，不是字母，也不是汉字。这个差别会怎样影响空格、数字、生僻字，以及数一个单词里的字母？下面四个例子都是 Qwen3 的实际切分：
+
+<BpeFigure client:visible={{ rootMargin: "400px" }} scene="s7" label="图 9　token 不是字：四个例子（Qwen3 实际切分）" />
+
+回头看开头那 11 块：规则表里有一串规则，能把“我喜欢”的 9 个字节一步步合成一个 token；没有哪条规则能把“吃”和左右的块合起来；unbelievably 停在 unbelie 和 vably，因为再往下没有能用的规则了。BPE 不按语法切。它保存的是训练时一轮轮学到的合并规则，每一轮都在当时的切分上，挑出现次数最多的一对；切新文本时不再数次数，只按这张表的先后合并。
+
+## 用自己的句子试试
+
+在下面输入任意一段文字，可以看到 Qwen3 把它切成哪些 token、每个 token 的编号，以及它由哪几个字节组成。
+
+<TokenizerWorkbench client:visible={{ rootMargin: "400px" }} />
 
 <details class="aside">
-<summary>在「模型42，启动！」里，4 和 2 之间是哪种边界？</summary>
+<summary>这一页的数据从哪来</summary>
 
-[切到「正则预切分」](#tokenizer-workbench)。4 和 2 是两个预切分段，中间的虚线会一直保留。「，启动」内部的逗号与「启动」则是同一预切分段中的两个 token。
-
-</details>
-
-<details class="aside">
-<summary>「大语言模型」前进一步，哪两个字节合成了一块？</summary>
-
-切回短语，在[合并树](#bpe-studio)点一次「下一步」。E8 + AF 合成 E8 AF，片段数从 15 变为 14。点「上一步」恢复这条边界。
+数据：图 2 里按字符、按词的两种切法是手工切的，图 4 的小语料和图 5 里 lowest、newer 的切分是手算的；其余所有切分、规则排名和编号都由 Qwen3-0.6B-Base 的 tokenizer.json 算出，生成脚本会逐条核对它们和分词器的实际输出一致。图 8 的向量取自同一模型的权重。参考：P. Gage, “A New Algorithm for Data Compression”, C Users Journal, 1994；R. Sennrich, B. Haddow, A. Birch, “Neural Machine Translation of Rare Words with Subword Units”, ACL 2016（arXiv:1508.07909）；A. Radford 等，“Language Models are Unsupervised Multitask Learners”, 2019（GPT-2，字节级 BPE）。
 
 </details>
-
-<details class="aside">
-<summary>把混合句里的 👋 单独输入，它会占几格？</summary>
-
-单独输入占 1 格。混合句里的前导空格参与合并，原来的 4 个 emoji 字节分到了两个 token。在[输入区](#tokenizer-workbench)点「单独切一下 👋」验证。
-
-</details>
-
-<details class="aside">
-<summary>「模型模型」的两个位置会查同一行 Embedding 吗？</summary>
-
-会。[输入「模型模型」](#tokenizer-workbench)，分别点两个位置。两者都查第 104949 行，因果遮罩中可见的前文长度随位置而变。
-
-</details>
-
-### 换一个情境想想
-
-<Predict client:load
-  prompt="词表从 5 万扩到 15 万，同一段中文切得更短。在稠密 Transformer 中，处理这段文本一定更便宜吗？"
-  options={["一定更便宜，位置更少", "要比较序列缩短的收益与输出投影的代价", "一定更贵，参数更多"]}
-  answer={1} explain="固定层宽，投影与 FFN 的工作量随位置数 T 线性变化，全注意力的位置对数随 T 平方变化。输入查表每次仍取一行，但词表扩大三倍，表的参数也扩大三倍。若每个位置都要预测全词表，输出投影随 T × 词表大小变化。总成本还取决于层数、宽度和原来的序列长度；小模型往往要给词表留出更大比例的参数。" />
