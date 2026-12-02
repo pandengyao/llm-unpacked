@@ -1,5 +1,7 @@
 # LLM Unpacked
 
+中文 | [English](README.en.md)
+
 一个中文交互式大语言模型图鉴。沿着一个 token 看分词、注意力、前馈网络和采样，再从推理服务的角度研究缓存、调度与量化。[打开网站](https://pandengyao.github.io/llm-unpacked/)
 
 ## 从哪里开始
