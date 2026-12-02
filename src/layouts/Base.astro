@@ -28,6 +28,7 @@ interface Props { title?: string; description?: string; section?: SectionId | nu
 const { title, description, section = null, sidebarLabel = title } = Astro.props;
 const s = t('zh');
 const base = import.meta.env.BASE_URL;
+const brandMark = `${base}favicon.svg?v=2`;
 const hasSidebar = Astro.slots.has('sidebar');
 // 页面可以明确说有没有目录：条件渲染的 slot 在 slots.has 里仍然算“有”，占位页会多留一栏空白
 const hasToc = Astro.props.toc ?? Astro.slots.has('toc');
@@ -50,7 +51,7 @@ const searchIndex = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title ? `${title} | ${s.siteTitle}` : s.siteTitle}</title>
     <meta name="description" content={description ?? s.siteTagline} />
-    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <link rel="icon" type="image/svg+xml" href={brandMark} />
     <script is:inline>
       // 在首屏渲染前设置深浅色，避免闪烁
       (() => {
@@ -72,12 +73,7 @@ const searchIndex = [
     <header class="header" style="view-transition-name: site-header">
       <div class="topbar">
         <a class="logo" href={base} aria-label="LLM Unpacked 首页">
-          <svg class="mark" width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
-            <rect width="30" height="30" rx="7" fill="var(--brand)" />
-            <g fill="none" stroke="var(--surface)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M7 11.5 15 7l8 4.5-8 4.5zM7 15l8 4.5 8-4.5M7 18.5 15 23l8-4.5"/>
-            </g>
-          </svg>
+          <img class="mark" src={brandMark} width="29" height="29" alt="" />
           <span>LLM Unpacked</span>
         </a>
         <nav class="tabbar" aria-label="入口">
