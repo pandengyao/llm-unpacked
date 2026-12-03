@@ -57,7 +57,7 @@ export const systemsFamilies: Family[] = [
 
 // 把一个家族按 sub 切成几段。每段的 start 必须是这个家族里的组件，顺序和 items 一致，否则构建时报错
 export function segmentsOf<T extends { id: string }>(familyId: string, items: T[], sub?: Family['sub']) {
-  if (!sub?.length) return [{ id: 'all', label: '', items }];
+  if (!sub?.length) return [{ id: 'all', label: '', short: undefined, items }];
   const idx = sub.map((x) => items.findIndex((it) => it.id === x.start));
   idx.forEach((v, i) => { if (v < 0 || (i > 0 && v <= idx[i - 1])) throw new Error(`catalog: ${familyId} 的分段 ${sub[i].id} 的 start 不对`); });
   if (idx[0] !== 0) throw new Error(`catalog: ${familyId} 的第一段要从第一个组件开始`);
