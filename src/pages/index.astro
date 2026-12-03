@@ -29,15 +29,13 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
 <Base>
   <main class="home">
     <header class="hero">
-      <p class="hero-label"><span class="hero-rule" aria-hidden="true"></span>大语言模型图解手册</p>
-      <h1 id="site-title">LLM <span>Unpacked</span></h1>
-      <div class="hero-foot">
-        <p class="hero-lede">沿着一个 token 的数据流拆开 Transformer。每一页说清一个设计为什么长成这样，换掉它会怎样。</p>
-        <nav class="hero-jump" aria-label="开始读">
-          <a href={base + 'labs/next-token/'}><span class="n">01</span>从提示词算到下一个 token<span class="ar" aria-hidden="true">→</span></a>
-          <a href={base + 'structure/'}><span class="n">02</span>按组件查原理<span class="ar" aria-hidden="true">→</span></a>
-          <a href={base + 'models/'}><span class="n">03</span>看真实模型怎么选<span class="ar" aria-hidden="true">→</span></a>
-        </nav>
+      <div class="hero-title">
+        <h1 id="site-title">LLM Unpacked</h1>
+        <p>大语言模型图解手册</p>
+      </div>
+      <div class="hero-intro">
+        <p>沿着一个 token 的数据流拆开 Transformer，看看每个组件为什么这样设计。</p>
+        <a class="hero-action" href={base + 'labs/next-token/'}><Icon name="Play" size={15} />做一次生成实验</a>
       </div>
     </header>
 
@@ -137,22 +135,24 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
 </script>
 <style>
   .home { width: 100%; max-width: var(--max-home); margin: 0 auto; padding: 0 var(--gutter) 6rem; }
-  /* 首屏：一个大标题 + 一行导语 + 三条入口。不用卡片，靠一条竖线和编号对齐。
-     拉丁标题可以收紧字距（LF 字面窄），中文导语不收紧。 */
-  .hero { padding-block: clamp(2.4rem, 4.5vw, 4.4rem) clamp(1.6rem, 2.4vw, 2.4rem); }
-  .hero-label { display: flex; align-items: center; gap: 0.65rem; margin: 0 0 clamp(0.9rem, 1.4vw, 1.4rem); color: var(--soft); font-size: var(--t-micro); font-weight: 500; letter-spacing: 0.16em; }
-  .hero-rule { display: block; width: 2.2rem; height: 1px; background: var(--brand); }
-  .hero h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: clamp(3.2rem, calc(1.2rem + 7vw), 7.4rem); font-weight: 700; line-height: 0.94; letter-spacing: -0.045em; }
-  .hero h1 span { color: var(--brand); }
-  .hero-foot { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: end; gap: var(--space-6) clamp(2rem, 5vw, 5rem); margin-top: clamp(1.4rem, 2.6vw, 2.6rem); }
-  .hero-lede { margin: 0; font-family: var(--font-serif); font-size: var(--t-lead); line-height: 1.85; color: var(--text); text-wrap: pretty; }
-  /* 三条入口：等宽编号 + 文字，行间一条发丝线，不用按钮也不用卡片 */
-  .hero-jump { display: grid; border-top: 1px solid var(--rule); }
-  .hero-jump a { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.62rem 0; border-bottom: 1px solid var(--hair); font-size: 0.9rem; color: var(--text); transition: color var(--dur-1) var(--ease-out); }
-  .hero-jump .n { font-family: var(--font-code); font-size: var(--t-micro); color: var(--faint); font-variant-numeric: tabular-nums; }
-  .hero-jump .ar { color: var(--faint); transition: transform var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
-  .hero-jump a:hover { color: var(--brand); }
-  .hero-jump a:hover .ar { color: var(--brand); transform: translateX(2px); }
+  .hero {
+    display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: end;
+    gap: var(--space-6) clamp(2rem, 4vw, 4.5rem);
+    padding-block: clamp(1.75rem, 4.2vw, 3.75rem) clamp(1.25rem, 3vw, 2.4rem);
+  }
+  .hero h1 {
+    margin: 0; color: var(--ink); font: 700 clamp(2.35rem, 5.25vw, 5.05rem)/1.02 var(--font-display);
+    letter-spacing: -0.045em;
+  }
+  .hero-title p { margin: .65rem 0 0; color: var(--soft); font: 500 var(--t-ui)/1.5 var(--font-ui); letter-spacing: .08em; }
+  .hero-intro p { max-width: 24rem; margin: 0 0 .9rem; font: var(--t-lead)/1.75 var(--font-serif); color: var(--text); text-wrap: pretty; }
+  .hero-action {
+    display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: .4rem .85rem;
+    border: 1px solid transparent; border-radius: var(--r-sm); background: var(--brand); color: var(--surface);
+    font-size: var(--t-ui); font-weight: 650;
+  }
+  .hero-action:hover { background: var(--ink); }
+  .hero-action:active { background: var(--text); }
 
   .entry-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-6); }
   .entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--surface);
@@ -166,7 +166,7 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
   .catalogue > h2, .hands-on-head h2, .asked-head h2 { margin: 0 0 var(--space-6); font-family: var(--font-display); font-size: clamp(1.55rem, 2.1vw, 1.95rem); font-weight: 660; letter-spacing: -0.02em; line-height: 1.22; color: var(--ink); }
   .hands-on-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .4rem 1rem; margin-bottom: var(--space-6); }
   .hands-on-head h2 { margin: 0; }
-  .lab-entry { display: inline-flex; align-items: center; gap: .3rem; color: var(--brand); font-weight: 650; font-size: .87rem; }
+  .lab-entry { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; color: var(--brand); font-weight: 650; font-size: var(--t-ui); }
   .hands-on, .asked, .catalogue { margin-top: clamp(3rem, 5vw, 4.75rem); }
   .experiment-list { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: 0; }
   .experiment-list a { position: relative; display: flex; flex-direction: column; gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-6) var(--space-3) 0; border-top: 2px solid var(--brand-line); }
@@ -202,7 +202,8 @@ const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items
   .catalogue-fold:not([open]) .close-label, .catalogue-fold[open] .open-label { display: none; }
 
   @media (max-width: 64rem) {
-    .hero-foot { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+    .hero { grid-template-columns: 1fr; gap: var(--space-4); }
+    .hero-intro p { max-width: 32rem; }
   }
   @media (max-width: 56rem) { .question-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 48rem) {

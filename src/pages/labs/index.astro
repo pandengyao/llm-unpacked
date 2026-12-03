@@ -1,30 +1,45 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Icon from '../../components/common/Icon.astro';
 import { labs, labHref } from '../../data/labs';
 const base = import.meta.env.BASE_URL;
+const featured = labs.find(lab => lab.id === 'next-token')!;
+const experiments = labs.filter(lab => lab.id !== featured.id);
+const stages = ['分词', 'Transformer', '采样'];
 ---
 <Base title="实验" description="静态图讲不清的地方，自己调参数、读中间结果：注意力、缓存、专家路由与推理调度。">
   <main class="page lab-index">
     <header class="page-head">
-      <p class="eyebrow"><a href={base}>LLM Unpacked</a></p>
       <h1>实验</h1>
       <p class="lead">从同一个输入出发，逐步查看模型怎样计算、推理系统怎样处理请求。</p>
     </header>
-    <a class="first-lab" href={labHref(base, 'next-token')}>
-      <div><h2>{labs[4].title}</h2><p>{labs[4].question}</p></div>
-      <span>打开端到端实验 →</span>
+    <a class="first-lab" href={labHref(base, featured.id)}>
+      <div class="featured-intro"><h2>{featured.title}</h2><p>{featured.question}</p></div>
+      <ol class="steps" aria-label="实验中的主要阶段">
+        {stages.map((stage, i) => <li>{i > 0 && <Icon name="ArrowRight" size={14} />}<span>{stage}</span></li>)}
+      </ol>
+      <span class="open-lab">打开实验 <Icon name="ChevronRight" size={17} /></span>
     </a>
     <ul class="lab-index-list">
-      {labs.slice(0, 4).map((lab) => <li><a href={labHref(base, lab.id)}><h2>{lab.title}</h2><p>{lab.question}</p><span aria-hidden="true">→</span></a></li>)}
+      {experiments.map((lab) => <li><a href={labHref(base, lab.id)}><h2>{lab.title}</h2><p>{lab.question}</p><span aria-hidden="true">→</span></a></li>)}
     </ul>
     <p class="paths-link"><a href={base + 'paths/'}>按学习路径读原理 →</a></p>
   </main>
 </Base>
 <style>
   .lab-index { max-width: 67rem; margin-inline: auto; }
-  .first-lab { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: var(--space-6); background: var(--brand-wash); border: 1px solid var(--rule); border-radius: var(--r-md); }
-  .first-lab span, .paths-link a { color: var(--brand); font-size: 0.89rem; font-weight: 650; }
-  .first-lab:hover { border-color: var(--brand); }
+  .first-lab {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .9rem 1.5rem;
+    padding: clamp(1rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg);
+  }
+  .first-lab .featured-intro h2 { font: 650 clamp(1.35rem, 2.5vw, 1.8rem)/1.35 var(--font-display); }
+  .steps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+  .steps li { display: inline-flex; align-items: center; gap: .35rem; color: var(--soft); font-size: var(--t-small); }
+  .steps li span { padding: .25rem .55rem; border-radius: var(--r-sm); background: var(--diagram-bg); border: 1px solid var(--line); color: var(--ink); }
+  .open-lab { display: inline-flex; align-items: center; gap: .34rem; grid-column: 2; grid-row: 1; white-space: nowrap; }
+  .open-lab, .paths-link a { color: var(--brand); font-size: var(--t-ui); font-weight: 650; }
+  .first-lab:is(:hover, :focus-visible) { border-color: var(--brand); }
+  .first-lab:is(:hover, :focus-visible) .open-lab { text-decoration: underline; text-underline-offset: .2em; }
   h2 { margin: 0; font-size: 1.17rem; }
   p { margin: var(--space-1) 0 0; color: var(--soft); }
   .lab-index-list { list-style: none; padding: 0; margin: var(--space-8) 0; border-top: 1px solid var(--rule); }
@@ -32,4 +47,8 @@ const base = import.meta.env.BASE_URL;
   .lab-index-list a:hover { background: var(--brand-wash); }
   .lab-index-list a span { color: var(--brand); }
   @media(max-width: 38rem) { .lab-index-list a { grid-template-columns: minmax(0, 1fr) auto; } .lab-index-list p { grid-column: 1; grid-row: 2; } .lab-index-list span { grid-column: 2; grid-row: 1; } }
+  @media(max-width: 28rem) {
+    .first-lab { grid-template-columns: minmax(0, 1fr); }
+    .open-lab { grid-column: 1; grid-row: auto; }
+  }
 </style>

@@ -13,15 +13,22 @@ const T = (x: string | string[]) => (Array.isArray(x) ? x.join('') : x);
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 // 图 1：整句的 11 个 token 和编号
-const fig1: { t: string; id: number; alt: number }[] = d.cuts.bpe.map((t: any, i: number) => ({ t: t.t, id: d.cuts.bpeIds[i], alt: i % 2 }));
+const fig1: { t: string; id: number }[] = d.cuts.bpe.map((t: any, i: number) => ({ t: t.t, id: d.cuts.bpeIds[i] }));
 
 // 图 2：四种切法
 const fig2 = [
   { label: '按字节', items: d.cuts.bytes.map((b: any) => b.t), vocab: '256', note: '什么文本都能表示，但一个汉字占 3 个，句号也占 3 个。' },
   { label: '按字符', items: d.cuts.chars.map((b: any) => b.t), vocab: '约 15 万', note: '一个汉字一个 token。词表要收下所有字符，还得跟上 Unicode 每年新增的。' },
   { label: '按词', items: d.cuts.words.map((b: any) => b.t), vocab: '没有上限', note: '切得最粗，但新词、错别字、人名总有漏网的，只能顶一个「未知词」。' },
-  { label: 'BPE', items: d.cuts.bpe.map((b: any) => b.t), vocab: '151,936', note: '常见串合成一块，少见串拆成字节；没有「未知词」。', hot: true },
+  { label: 'BPE', items: d.cuts.bpe.map((b: any) => b.t), vocab: fmt(d.ids.lastAdded + 1), note: '常见串合成一块，少见串拆成字节；没有「未知词」。', hot: true },
 ];
+
+const embeddings: Record<string, number[]> = data.emb.vec;
+const embeddingSample = fig1.slice(0, 4).map(token => ({
+  ...token,
+  values: embeddings[token.id].slice(0, 16),
+}));
+const embeddingMax = Math.max(...embeddingSample.flatMap(row => row.values.map(Math.abs)));
 
 // 图 3：字符拆成 UTF-8 字节
 const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, '0');
@@ -72,9 +79,9 @@ const stops = [
     {label && <p class="fig-label">{label}</p>}
     <div class="tk-stage">
       {id === 'fig1' && (
-        <div class="tokens">
-          {fig1.map((x) => (
-            <span class:list={['tk', x.alt ? 'alt' : '']}>
+        <div class="tokens" role="list" aria-label="Qwen3 切分结果，依次列出每个片段和编号">
+          {fig1.map((x, i) => (
+            <span class="tk" role="listitem" style={`--token-tone:var(--c-obj-${i % 4 + 1})`}>
               <span class="tx">{x.t === '␣' ? '␣' : x.t}</span>
               <span class="id">{x.id}</span>
             </span>
@@ -203,22 +210,18 @@ const stops = [
 
       {id === 'fig8' && (
         <>
-          <div class="emb">
-            <ul class="emb-toks">
-              {d.cuts.bpe.slice(0, 4).map((t: any, i: number) => (
-                <li><span class="tk">{t.t}</span><span class="arrow">→</span><span class="rid">第 {fmt(d.cuts.bpeIds[i])} 行</span></li>
-              ))}
-              <li class="more">…</li>
-            </ul>
-            <div class="matrix" aria-hidden="true">
-              <div class="m-h">嵌入矩阵　{fmt(d.emb.rows)} 行 × {d.emb.dim} 列</div>
-              {Array.from({ length: 6 }, (_, r) => (
-                <div class="m-row">{Array.from({ length: 18 }, (_, c) => <i style={`opacity:${(0.10 + ((r * 7 + c * 3) % 5) * 0.07).toFixed(2)}`} />)}</div>
-              ))}
-              <div class="m-fade">…</div>
-            </div>
-          </div>
-          <p class="foot">每个编号就是上面矩阵的一行；每一行是一个 {d.emb.dim} 维向量，里面的数值是训练语言模型时学出来的，和分词器无关。0–255 号是 256 个基础字节，256–151,642 号是合并出来的 token，151,643 号起是三个直接加进去的特殊标记（&lt;|endoftext|&gt;、&lt;|im_start|&gt;、&lt;|im_end|&gt;）。矩阵有 {fmt(d.emb.rows)} 行，比分出去的编号多；多出来的行没有对应任何 token。</p>
+          <div class="matrix-label">嵌入矩阵　{fmt(d.emb.rows)} 行 × {fmt(d.emb.dim)} 列</div>
+          <ul class="emb">
+            {embeddingSample.map(row => (
+              <li>
+                <div class="emb-id"><span class="tk">{row.t}</span><span aria-hidden="true">→</span><span>第 {fmt(row.id)} 行</span></div>
+                <span class="m-row" aria-hidden="true">
+                  {row.values.map(value => <i title={String(value)} style={`opacity:${Math.abs(value) / embeddingMax}`} />)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p class="foot">图中取句首的 4 个 token，分别显示对应行的前 16 维真实权重。色深表示数值的绝对值，四行共用同一尺度。</p>
         </>
       )}
 
@@ -265,6 +268,12 @@ const stops = [
   .tk.new { border-color: color-mix(in srgb, var(--c-obj-1) 45%, var(--fig-line)); background: color-mix(in srgb, var(--c-obj-1) 12%, var(--surface)); color: var(--c-obj-1-ink); }
 
   .tokens { display: flex; flex-wrap: wrap; gap: 0.4rem 0.32rem; }
+  .tokens .tk {
+    min-height: 2.7rem; padding: 0.3rem 0.55rem;
+    background: color-mix(in srgb, var(--token-tone) 12%, var(--surface));
+    border-color: color-mix(in srgb, var(--token-tone) 38%, var(--fig-line));
+  }
+  .tokens .id { font-size: var(--t-micro); }
 
   /* 图 2 四种切法 */
   .cuts { display: grid; gap: 0.9rem; }
@@ -331,17 +340,12 @@ const stops = [
   .chart .pt-t { font-size: 10.5px; fill: var(--c-obj-1-ink); font-family: var(--font-ui); }
 
   /* 图 8 嵌入矩阵 */
-  .emb { display: grid; grid-template-columns: minmax(12rem, auto) 1fr; gap: 1.4rem; align-items: center; }
-  .emb-toks { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
-  .emb-toks li { display: flex; align-items: center; gap: 0.45rem; }
-  .emb-toks .arrow { color: var(--soft); font-size: 0.8rem; }
-  .emb-toks .rid { font-size: 0.78rem; color: var(--fig-text); font-variant-numeric: tabular-nums; }
-  .emb-toks .more { color: var(--soft); font-size: 0.8rem; }
-  .matrix { border: 1px solid var(--fig-line); border-radius: 6px; padding: 0.5rem 0.6rem; background: var(--surface); display: grid; gap: 0.18rem; }
-  .m-h { font-size: 0.7rem; color: var(--soft); font-variant-numeric: tabular-nums; }
-  .m-row { display: grid; grid-template-columns: repeat(18, 1fr); gap: 0.16rem; }
-  .m-row i { display: block; height: 0.6rem; border-radius: 1.5px; background: var(--fig-ink); }
-  .m-fade { font-size: 0.7rem; color: var(--soft); text-align: center; }
+  .matrix-label { margin-bottom: .5rem; color: var(--text); font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+  .emb { display: grid; gap: .4rem; list-style: none; padding: 0; }
+  .emb li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); align-items: center; gap: .65rem 1rem; }
+  .emb-id { display: flex; align-items: center; gap: .45rem; color: var(--fig-text); font-size: var(--t-small); }
+  .m-row { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: .16rem; padding: .28rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
+  .m-row i { min-height: .85rem; border-radius: 2px; background: var(--fig-ink); }
 
   /* 图 9 事实 */
   .facts { display: grid; gap: 0.8rem; }
@@ -352,6 +356,6 @@ const stops = [
   @media (max-width: 40rem) {
     .fact-g li, .merged li { grid-template-columns: 1fr; gap: 0.2rem; }
     .steps li { grid-template-columns: 1fr; }
-    .emb { grid-template-columns: 1fr; }
+    .emb li { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
   }
 </style>

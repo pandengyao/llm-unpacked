@@ -397,7 +397,7 @@ html.theme-swap::view-transition-old(site-header), html.theme-swap::view-transit
 html.theme-swap::view-transition-new(site-header), html.theme-swap::view-transition-new(site-side) { animation: vt-in var(--dur-2) var(--ease-out) both; }
 
 /* 正文里的深链接和代码与内容一起滚动，操作始终可用键盘触达。 */
-.prose .heading-link {
+:is(.prose, .lead-figure) .heading-link {
   display: inline-block;
   margin-inline-start: 0.45em;
   color: var(--brand);
@@ -407,8 +407,9 @@ html.theme-swap::view-transition-new(site-header), html.theme-swap::view-transit
   opacity: 0;
   transition: opacity var(--dur-1) var(--ease-out);
 }
-.prose :is(h2, h3):hover .heading-link, .prose .heading-link:focus-visible { opacity: 1; }
-@media (hover: none) { .prose .heading-link { opacity: 0.7; } }
+:is(.prose h2, .prose h3, .lead-figure-head):hover .heading-link,
+:is(.prose, .lead-figure) .heading-link:focus-visible { opacity: 1; }
+@media (hover: none) { :is(.prose, .lead-figure) .heading-link { opacity: 1; } }
 
 .code-frame { max-width: var(--measure); margin: var(--space-6) 0 var(--space-8); border: 1px solid var(--code-line); border-radius: var(--r-md); background: var(--code-bg); color: var(--code-text); }
 .code-bar { display: flex; align-items: center; gap: var(--space-2); padding: 0.5rem 0.65rem 0.5rem 1rem; border-bottom: 1px solid var(--code-line); font-size: 0.8rem; }

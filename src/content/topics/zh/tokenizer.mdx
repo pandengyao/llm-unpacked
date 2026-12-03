@@ -8,15 +8,7 @@ import TkFigure from '../../../components/common/TkFigure.astro';
 import Predict from '../../../components/common/Predict.svelte';
 import TokenizerWorkbench from '../../../components/widgets/tokenizer/TokenizerWorkbench.svelte';
 
-模型内部是一台只会做乘法和加法的机器。你敲进去的是字，它要的是数。中间这道翻译——把一串文字换成一串整数——就是分词（tokenization），干活的程序叫分词器（tokenizer）。
-
-这道翻译看起来简单，其实处处是取舍。用一句话从头跟到尾，你就知道那些取舍最后落在了哪里。
-
-## 先看结果
-
-Qwen3 的分词器看到这句话，吐出 11 个方块：
-
-<TkFigure id="fig1" label="图 1　从文字到编号" />
+你输入的是文字，模型接收的是一串编号。把文字切成片段并映射成编号，就是分词（tokenization），做这件事的程序叫分词器（tokenizer）。
 
 这句话有 43 个字符，切完是 11 块。注意三件事：“我喜欢”三个字手拉手成了一块；“吃”孤零零一块；英文单词 Tokenization 和 unbelievably 都被从中间劈开，而且劈在一个相当不讲道理的位置——`Token|ization`，`unbelie|vably`。
 
@@ -118,7 +110,7 @@ unbelievably 停在 unbelie + vably，原因也在这里：规则只记录训练
 
 所以分词器和模型必须配套：同一个编号，换一个分词器就可能指向另一个 token，模型取到的那一行就完全不对了。这也是为什么微调、部署时分词器文件要跟着模型一起走，不能随手换。
 
-从 151,643 号起还有三个 token 不是合并出来的，而是直接加进词表的：`<|endoftext|>`、`<|im_start|>`、`<|im_end|>`，用来标记对话里一条消息的开始和结束。分词器遇到它们会原样认出来，不拆成字节。嵌入矩阵有 151,936 行，比分出去的编号还多；多出来的行没有对应任何 token，但里面照样填着数。
+Qwen3-0.6B-Base 从 151,643 号起直接添加了 22 个特殊 token，例如 `<|endoftext|>`、`<|im_start|>` 和 `<|im_end|>`。分词器遇到这些标记会整体识别。嵌入矩阵有 151,936 行，其中最后 271 行没有对应的 token。
 
 模型的输入单位是 token，不是字母，也不是汉字。这个差别会怎样体现在空格、数字、生僻字上？
 

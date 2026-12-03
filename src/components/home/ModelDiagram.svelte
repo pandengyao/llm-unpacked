@@ -228,10 +228,6 @@
     <span class="key"><span aria-hidden="true"></span>残差流</span>
   </figcaption>
 
-  <div class="models">
-    <ModelPicker value={modelId} onpick={pick} label="选择模型" general />
-  </div>
-
   <nav class="pan-nav" aria-label="跳到图中的阶段">
     {#each stages as stage, i}
       <button type="button" class="chip-btn" aria-controls="transformer-canvas" aria-pressed={activeStage === i} onclick={(event) => showStage(i, event)}>{stage.label}</button>
@@ -396,6 +392,10 @@
     </svg>
   </div>
 
+  <div class="models">
+    <ModelPicker value={modelId} onpick={pick} label="对照模型" general />
+  </div>
+
   <p class="hint" aria-live="polite">
     {#if hover && (byId[hover] || hover === 'residual-stream')}
       {@const own = hover === 'residual-stream' ? undefined : model ? partNote(model, hover, layers) : undefined}
@@ -457,19 +457,19 @@
 
 <style>
   .diagram { margin: 0; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--surface); }
-  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: 1.2rem clamp(1rem, 2vw, 1.6rem) 1rem; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: .9rem clamp(1rem, 2vw, 1.6rem); }
   .head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem var(--space-4); }
   .head h2 { margin: 0; font-size: clamp(1.15rem, 1.6vw, 1.38rem); }
-  .head p { margin: 0; color: var(--soft); font-size: 0.85rem; }
-  .key { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--soft); }
+  .head p { margin: 0; color: var(--soft); font-size: var(--t-small); }
+  .key { display: inline-flex; align-items: center; gap: 0.45rem; font-size: var(--t-small); color: var(--soft); align-self: baseline; }
   .key span { width: 1.3rem; height: 3px; border-radius: 3px; background: var(--c-residual); }
-  .models { position: relative; z-index: 2; padding: 0.75rem clamp(1rem, 2vw, 1.6rem); border-block: 1px solid var(--line); background: var(--side-bg); }
+  .models { position: relative; z-index: 2; padding: .45rem clamp(1rem, 2vw, 1.6rem); border-bottom: 1px solid var(--line); background: var(--side-bg); }
   .pan-nav { display: none; }
   .canvas {
     padding: 0.35rem 0.75rem 0;
-    border-bottom: 1px solid var(--line);
+    border-block: 1px solid var(--line);
     background-color: var(--diagram-bg);
-    background-image: linear-gradient(color-mix(in srgb, var(--grid-line) 72%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 72%, transparent) 1px, transparent 1px);
+    background-image: linear-gradient(color-mix(in srgb, var(--grid-line) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 50%, transparent) 1px, transparent 1px);
     background-size: 1.25rem 1.25rem;
   }
   .canvas:focus-visible { outline-offset: -3px; }
@@ -592,10 +592,11 @@
   @media (max-width: 67rem) {
     .canvas { overflow-x: auto; }
     .fig { min-width: 66rem; }
-    .pan-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); }
+    .pan-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0; padding: 0.55rem 1rem; border-top: 1px solid var(--line); }
     .pan-nav button { padding-inline: 0.65rem; }
   }
   @media (max-width: 39rem) {
+    .pan-nav button, .models :global(.chip-btn) { min-height: 44px; }
     .hint { min-height: 6.3rem; }
     .strip { gap: 1px; }
     .strip-foot { flex-direction: column; gap: var(--space-2); }
