@@ -1,10 +1,13 @@
 ---
-// 组件图鉴：固定列数（首页 6 列，带左侧目录的页面 4 列）。每个家族占它组件数那么多列，
-// 放得下就和别的家族并排；长的家族（注意力）自己占几行，行内再按小段分开，每段上方一条细线和段名。
-// 首页、入口页、模型页共用。
-import PartCard from './PartCard.astro';
+// 组件图鉴：编辑式列表，不是卡片墙。
+// 一行一个家族：左边家族名与白话说明，右边组件按小段排成带缩略图的条目，行间一条发丝线。
+// 依据 docs/research/apple-review-2026-12-03.md 与视觉调研：编辑型站点几乎没有卡片状元素（Distill、The Pudding 实测 0 个），
+// 靠编号、缩略图和细线建立节奏。首页、入口页、模型页共用。
+import Thumb from './Thumb.astro';
 import Icon from '../common/Icon.astro';
 import { segmentsOf, type Family } from '../../data/catalog';
+import { partById } from '../../data/parts';
+import { rich } from '../../lib/rich';
 
 export interface CatalogGroup {
   id: string;
@@ -12,93 +15,114 @@ export interface CatalogGroup {
   icon?: string;
   question?: string;
   items: { id: string; note?: string; variant?: string; label?: string }[];
-  generic?: boolean; // 模型页里：没有写这个模型自己说明的卡片标“通用问题”
+  generic?: boolean;
   sub?: Family['sub'];
 }
-interface Props { groups: CatalogGroup[]; ready: string[]; cols?: number; headingLevel?: 'h2' | 'h3' | 'h4'; markGeneric?: boolean; long?: boolean }
-const { groups, ready, cols = 6, headingLevel = 'h3', markGeneric = false, long = false } = Astro.props;
+interface Props { groups: CatalogGroup[]; ready: string[]; headingLevel?: 'h2' | 'h3' | 'h4'; markGeneric?: boolean; long?: boolean; cols?: number }
+const { groups, ready, headingLevel = 'h3', markGeneric = false, long = false } = Astro.props;
 const H = headingLevel;
-
-// 按 CSS 的放法模拟排布：每行最后一个块的跨度延伸到行尾，这样每行右边缘对齐。
-// 卡片靠 subgrid 仍从块的第一列排起，延伸的只是标题线和说明。
-function extend(spans: number[], cols: number) {
-  let col = 0;
-  return spans.map((sp, i) => {
-    if (col + sp > cols) col = 0;
-    const start = col; col += sp;
-    const next = spans[i + 1];
-    const last = next === undefined || col === cols || col + next > cols;
-    if (col === cols) col = 0;
-    return last ? cols - start : sp;
-  });
-}
-const famSpans = extend(groups.map((g) => Math.min(cols, g.items.length)), cols);
-// 每个家族落在第几行：同一行的家族共用标题、说明、卡片这几条网格行，标题和卡片的顶边才能对齐。
-// 一个家族占几条网格行：标题 1 + 说明 1 + 每一段（段标题 1 + 卡片行数）
-const famRow: number[] = [];
-{
-  let col = 0, row = 0;
-  famSpans.forEach((sp) => {
-    if (col + sp > cols) { col = 0; row++; }
-    famRow.push(row);
-    col += sp;
-    if (col >= cols) { col = 0; row++; }
-  });
-}
-
+const base = import.meta.env.BASE_URL;
 const segments = (g: CatalogGroup) => segmentsOf(g.id, g.items, g.sub);
+const two = (n: number) => String(n).padStart(2, '0');
 ---
-<div class="catalog" style={`--cols: ${cols}`} data-cols={cols}>
-  {[...new Set(famRow)].map((r) => (
-  <div class="crow">
-  {groups.map((g, gi) => famRow[gi] !== r ? null : (() => {
+
+<div class="catalog">
+  {groups.map((g, gi) => {
     const segs = segments(g);
-    const segSpans = segs.length > 1 ? extend(segs.map((x) => Math.min(famSpans[gi], x.items.length)), famSpans[gi]) : [famSpans[gi]];
     return (
-    <section class="fam" id={g.id} style={`--span: ${famSpans[gi]}`} aria-labelledby={`fam-${g.id}`}>
-      <header class="fam-head">
-        <H id={`fam-${g.id}`} class="fam-title">{g.icon && <Icon name={g.icon} size={15} />}{g.title}</H>
-        {g.question && <p class="fam-q">{g.question}</p>}
-      </header>
-      <div class="body">
-      {segs.map((s, si) => (
-        <div class:list={['seg', { labelled: !!s.label }]} style={`--span: ${segSpans[si]}`}>
-          {s.label && <p class="seg-label">{s.label}</p>}
-          {s.items.map((it) => <PartCard id={it.id} ready={ready.includes(it.id)} note={it.note} variant={it.variant} generic={markGeneric && !it.note} label={it.label} long={long} small={cols >= 6} />)}
+      <section class="fam" id={g.id} aria-labelledby={`fam-${g.id}`}>
+        <header class="fam-head">
+          <span class="fam-no" aria-hidden="true">{two(gi + 1)}</span>
+          <H id={`fam-${g.id}`} class="fam-title">{g.icon && <Icon name={g.icon} size={14} />}{g.title}</H>
+          {g.question && <p class="fam-q">{g.question}</p>}
+        </header>
+        <div class="fam-body">
+          {segs.map((s) => (
+            <div class:list={['seg', { labelled: !!s.label }]}>
+              {s.label && <p class="seg-label">{s.label}</p>}
+              <ul>
+                {s.items.map((it) => {
+                  const p = partById[it.id];
+                  const isReady = ready.includes(it.id);
+                  const name = it.label ?? p.name;
+                  const q = it.note ?? p.question;
+                  return (
+                    <li>
+                      <a class:list={['item', { soon: !isReady }]} href={`${base}${it.id}/`}>
+                        <span class="th"><Thumb id={it.id} variant={it.variant} scale={1.05} /></span>
+                        <span class="txt">
+                          <span class="nm" set:html={rich(name)} />
+                          <span class="qs" set:html={rich(q)} />
+                          {!isReady && <span class="avail">简短回答</span>}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
-      ))}
-      </div>
-    </section>
-  );})())}
-  </div>
-  ))}
+      </section>
+    );
+  })}
 </div>
+
 <style>
-  .catalog { display: flex; flex-direction: column; gap: var(--space-12); container-type: inline-size; }
-  /* 视觉上的一行：同一行的家族共用三条行轨道（标题 / 说明 / 卡片），用 subgrid 对齐。
-     说明有的一行有的两行时，下面的卡片仍然从同一高度开始，同一行的卡片也一样高 */
-  .crow { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: 0.9rem; }
-  .fam { grid-column: span var(--span); grid-row: 1 / span 3; display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; min-width: 0; }
-  .fam-head { grid-column: 1 / -1; grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; padding-top: var(--space-3); border-top: 1px solid var(--rule); }
-  .fam-title { display: flex; align-items: center; gap: 0.45rem; margin: 0; font-size: 1.1rem; font-weight: 680; color: var(--ink); }
-  .fam-title :global(.icon) { color: var(--brand); }
-  .fam-q { margin: 0.3rem 0 0.85rem; font-size: 0.82rem; line-height: 1.6; color: var(--soft); max-width: 36rem; text-wrap: balance; }
-  /* 卡片区：一个家族的所有段放在第三条行轨道里；段多、卡片多的家族（注意力）自己占一整行 */
-  .body { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: subgrid; grid-auto-rows: 1fr; row-gap: 0.85rem; align-content: stretch; }
-  .seg { grid-column: span var(--span); display: grid; grid-template-columns: subgrid; grid-template-rows: 1fr; row-gap: 0.85rem; align-content: stretch; min-width: 0; }
-  .seg.labelled { grid-template-rows: auto 1fr; }
-  .seg-label { grid-column: 1 / -1; margin: 0.35rem 0 -0.2rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.82rem; font-weight: 600; color: var(--soft); }
-  @container (max-width: 64rem) {
-    .catalog[data-cols="6"] .crow { display: flex; flex-direction: column; gap: var(--space-8); }
-    .catalog[data-cols="6"] .fam, .catalog[data-cols="6"] .body { display: block; }
-    .catalog[data-cols="6"] .seg { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); column-gap: 0.85rem; }
-    .catalog[data-cols="6"] .seg + .seg { margin-top: var(--space-3); }
+  .catalog { container-type: inline-size; border-top: 1px solid var(--rule); }
+  /* 一行一个家族：左栏固定宽放名称和说明，右栏放条目。行与行之间只有一条发丝线。 */
+  .fam {
+    display: grid; grid-template-columns: minmax(10rem, 14.5rem) minmax(0, 1fr);
+    gap: var(--space-3) clamp(1.5rem, 3cqi, 2.75rem);
+    padding-block: 1.6rem 1.7rem;
+    border-bottom: 1px solid var(--hair);
   }
-  @container (max-width: 44rem) {
-    .catalog[data-cols="6"] .seg { grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); }
-    .crow { display: flex; flex-direction: column; gap: var(--space-8); }
-    .fam, .body { display: block; }
-    .seg { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); column-gap: 0.85rem; }
-    .seg + .seg { margin-top: var(--space-3); }
+  .fam-head { position: relative; }
+  .fam-no {
+    display: block; margin-bottom: 0.35rem;
+    font-family: var(--font-code); font-size: var(--t-micro); font-weight: 500;
+    letter-spacing: 0.12em; color: var(--faint); font-variant-numeric: tabular-nums;
+  }
+  .fam-title { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 1.06rem; font-weight: 680; color: var(--ink); letter-spacing: 0; }
+  .fam-title :global(.icon) { color: var(--brand); }
+  .fam-q { margin: 0.4rem 0 0; font-size: 0.84rem; line-height: 1.65; color: var(--soft); text-wrap: pretty; }
+  .fam-body { min-width: 0; }
+  .seg + .seg { margin-top: 0.9rem; }
+  .seg-label {
+    margin: 0 0 0.5rem; padding-top: 0.55rem; border-top: 1px dashed var(--hair);
+    font-size: var(--t-micro); font-weight: 600; letter-spacing: 0.02em; color: var(--soft);
+  }
+  .seg:first-child .seg-label { margin-top: 0; padding-top: 0; border-top: 0; }
+  ul {
+    list-style: none; margin: 0; padding: 0; display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15.5rem, 100%), 1fr));
+    column-gap: clamp(0.9rem, 2cqi, 1.6rem); row-gap: 0.1rem;
+  }
+  li { min-width: 0; }
+  /* 条目：左边小缩略图，右边名称与问题。悬停只让名称和缩略图描边变色，不抬卡片。 */
+  .item {
+    display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.7rem;
+    align-items: start; padding: 0.55rem 0.4rem 0.55rem 0; border-radius: 6px;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .item:hover { background: var(--wash); }
+  .th { display: block; border-radius: 4px; background: var(--diagram-bg); padding: 0.2rem; border: 1px solid var(--hair); transition: border-color var(--dur-1) var(--ease-out); }
+  .item:hover .th { border-color: var(--brand-line); }
+  .th :global(svg) { display: block; width: 100%; height: auto; }
+  .txt { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+  .nm { font-size: 0.92rem; font-weight: 620; color: var(--ink); line-height: 1.4; transition: color var(--dur-1) var(--ease-out); overflow-wrap: anywhere; }
+  .item:hover .nm { color: var(--brand); }
+  .qs { font-size: 0.8rem; line-height: 1.55; color: var(--soft); text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .item.soon .qs { color: var(--faint); }
+  .avail { margin-top: 0.15rem; font-size: var(--t-micro); color: var(--brand); font-weight: 600; }
+  .item.soon .avail { color: var(--soft); }
+  @container (max-width: 52rem) {
+    .fam { grid-template-columns: minmax(0, 1fr); gap: 0.7rem; }
+    .fam-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 0.55rem; }
+    .fam-no { margin: 0; }
+    .fam-q { grid-column: 2; }
+  }
+  @container (max-width: 34rem) {
+    ul { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

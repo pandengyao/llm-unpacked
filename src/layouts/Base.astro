@@ -339,10 +339,10 @@ const searchIndex = [
     position: sticky;
     top: 0;
     z-index: 20;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: saturate(180%) blur(16px);
-    -webkit-backdrop-filter: saturate(180%) blur(16px);
-    box-shadow: 0 1px 0 var(--hair), 0 6px 18px -14px rgba(12, 24, 20, 0.28);
+    /* 顶栏是整页最常重绘的一块。实测加 blur 后，页面上任何一帧重排都会拖慢整体（计算器换模型偶发 33ms）。
+       这里本来只是浅色底上的文字，不透明底 + 一条发丝线已经足够，不用毛玻璃。 */
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--hair), 0 6px 18px -16px rgba(12, 24, 20, 0.22);
   }
   /* 全局入口与知识目录使用独立的布局。 */
   .topbar {
