@@ -1,12 +1,12 @@
 # LLM Unpacked
 
-An interactive, illustrated guide to how large language models work, written in Chinese. Follow a single token through tokenization, attention, feed-forward networks and sampling, then look at caching, scheduling and quantization from the inference-serving side. [Open the site](https://pandengyao.github.io/llm-unpacked/)
+An illustrated guide to how large language models work, written in Chinese. Each page explains one design with static diagrams and text first; an interactive figure appears only where a static diagram cannot show the point. Follow a single token through tokenization, attention, feed-forward networks and sampling, then look at caching, scheduling and quantization from the inference-serving side. [Open the site](https://pandengyao.github.io/llm-unpacked/)
 
 ## Where to start
 
-- [Model structure](https://pandengyao.github.io/llm-unpacked/structure/) and [systems](https://pandengyao.github.io/llm-unpacked/systems/) organize 47 component walkthroughs by question. Each page includes an essence line, interactive figures, real model usage and related reading.
+- [Model structure](https://pandengyao.github.io/llm-unpacked/structure/) and [systems](https://pandengyao.github.io/llm-unpacked/systems/) organize 47 component walkthroughs by question. Each page includes an essence line, diagrams, real model usage and related reading.
 - [Models](https://pandengyao.github.io/llm-unpacked/models/) lists public configurations, layer-by-layer structure and component choices. [Compare](https://pandengyao.github.io/llm-unpacked/compare/) estimates storage costs under the same conditions.
-- [Labs](https://pandengyao.github.io/llm-unpacked/labs/) offers five step-through experiments on attention, KV cache, MoE, inference scheduling and next-token generation. Matrix math runs in the browser, scheduling times come from a discrete-event simulation, and capacity and traffic figures follow each lab's stated assumptions.
+- [Labs](https://pandengyao.github.io/llm-unpacked/labs/) holds five step-through experiments that no static diagram can settle on attention, KV cache, MoE, inference scheduling and next-token generation. Matrix math runs in the browser, scheduling times come from a discrete-event simulation, and capacity and traffic figures follow each lab's stated assumptions.
 - [Learning paths](https://pandengyao.github.io/llm-unpacked/paths/) string related topics together, and the [question index](https://pandengyao.github.io/llm-unpacked/questions/) answers specific questions.
 
 ## Local development

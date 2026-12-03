@@ -28,7 +28,7 @@ interface Props { title?: string; description?: string; section?: SectionId | nu
 const { title, description, section = null, sidebarLabel = title } = Astro.props;
 const s = t('zh');
 const base = import.meta.env.BASE_URL;
-const brandMark = `${base}favicon.svg?v=2`;
+const brandMark = `${base}favicon.svg?v=3`;
 const hasSidebar = Astro.slots.has('sidebar');
 // 页面可以明确说有没有目录：条件渲染的 slot 在 slots.has 里仍然算“有”，占位页会多留一栏空白
 const hasToc = Astro.props.toc ?? Astro.slots.has('toc');
@@ -39,7 +39,7 @@ const readyIds = new Set((await getCollection('topics')).map((e: any) => e.id.re
 const searchIndex = [
   // 搜索也查简短回答和中文别名：读者常用“缓存”“根号”“分组”这类词找，不一定知道英文名
   ...parts.map((p) => ({ title: p.name, sub: p.full ?? '', q: p.question, extra: `${gists[p.id] ?? ''} ${aliases[p.id] ?? ''}`, href: `${base}${p.id}/`, kind: '组件', ready: readyIds.has(p.id) })),
-  ...labs.map((lab) => ({ title: lab.title, sub: '交互实验室', q: lab.question, extra: lab.goal, href: labHref(base, lab.id), kind: '实验' })),
+  ...labs.map((lab) => ({ title: lab.title, sub: '实验', q: lab.question, extra: lab.goal, href: labHref(base, lab.id), kind: '实验' })),
   ...learningPaths.map((path) => ({ title: path.title, sub: '学习路径', q: path.goal, extra: path.outcome, href: base + 'paths/' + path.id + '/', kind: '路径' })),
   ...models.map((m) => ({ title: m.name, sub: familyName[m.family], q: m.highlight, extra: '', href: `${base}models/${m.id}/`, kind: '模型' })),
 ];
@@ -339,8 +339,10 @@ const searchIndex = [
     position: sticky;
     top: 0;
     z-index: 20;
-    background: var(--bg);
-    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    box-shadow: 0 1px 0 var(--hair), 0 6px 18px -14px rgba(12, 24, 20, 0.28);
   }
   /* 全局入口与知识目录使用独立的布局。 */
   .topbar {
@@ -355,10 +357,10 @@ const searchIndex = [
   .skip-link:focus { transform: none; }
   .side-scrim { display: none; }
   .logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); font-weight: 700; font-family: var(--font-display); font-size: 1.08rem; letter-spacing: -0.035em; white-space: nowrap; }
-  .search-slot { justify-self: end; width: min(22rem, 100%); }
+  .search-slot { justify-self: end; width: min(15.5rem, 100%); }
   .tools { display: flex; align-items: center; gap: 0.25rem; }
   .tool {
-    width: 34px; height: 34px; display: grid; place-items: center;
+    width: 36px; height: 36px; display: grid; place-items: center;
     border: none; border-radius: var(--r-sm); background: transparent; color: var(--soft); cursor: pointer;
     transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
   }
@@ -371,8 +373,8 @@ const searchIndex = [
 
   .tabbar { height: 100%; display: flex; align-items: stretch; gap: 0.35rem; margin-left: clamp(0rem, 2vw, 2rem); }
   .tabbar a {
-    display: inline-flex; align-items: center; padding: 0 0.7rem;
-    font-size: 0.9rem; color: var(--soft); white-space: nowrap;
+    display: inline-flex; align-items: center; padding: 0 0.72rem;
+    font-size: var(--t-ui); font-weight: 500; color: var(--soft); white-space: nowrap;
   }
   .tabbar a { transition: color var(--dur-1) var(--ease-out); }
   .tabbar a:hover { color: var(--ink); }

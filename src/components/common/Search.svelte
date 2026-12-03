@@ -168,7 +168,6 @@
     background: var(--surface); color: var(--soft); font: inherit; font-size: 0.86rem; cursor: pointer;
     transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
   }
-  .trigger:hover { border-color: var(--soft); }
   .trigger:active { transform: scale(0.99); }
   .trigger > span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   kbd { font-family: var(--font-ui); font-size: 0.72rem; color: var(--soft); padding: 0.1rem 0.4rem; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }

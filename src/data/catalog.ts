@@ -9,7 +9,7 @@ export type Family = {
   items: string[];       // 组件 id，顺序就是显示顺序
   // 行内的小分段：id 稳定（侧栏的折叠状态按它保存），start 是这一段的第一个组件。
   // 用组件 id 而不是下标：以后在前面插入组件，分段不会错位
-  sub?: { id: string; label: string; start: string }[];
+  sub?: { id: string; label: string; short?: string; start: string }[];
 };
 
 // 模型结构：一个 token 从进入到输出，依次经过的部分
@@ -24,9 +24,9 @@ export const structureFamilies: Family[] = [
     // 段名：冒号前是专业名称（侧栏只显示这一半），冒号后是一句白话（图鉴的段标题显示全文）
     sub: [
       { id: 'basics', label: '基础', start: 'attention' },
-      { id: 'kv-sharing', label: 'KV 共享与压缩：少存 K、V', start: 'mqa' },
-      { id: 'sparse', label: '局部、稀疏与压缩注意力：让参与计算的条目变少', start: 'swa' },
-      { id: 'linear', label: '线性注意力与状态空间：用固定大小的状态代替 KV cache', start: 'gated-deltanet' },
+      { id: 'kv-sharing', label: 'KV 共享与压缩：少存 K、V', short: 'KV 共享与压缩', start: 'mqa' },
+      { id: 'sparse', label: '局部、稀疏与压缩注意力：让参与计算的条目变少', short: '局部、稀疏与压缩注意力', start: 'swa' },
+      { id: 'linear', label: '线性注意力与状态空间：用固定大小的状态代替 KV cache', short: '线性注意力与状态空间', start: 'gated-deltanet' },
     ] },
   { id: 'ffn', title: 'FFN', icon: 'Boxes', question: '每个位置上的加工：哪些要现算，哪些可以直接查表',
     items: ['swiglu', 'moe', 'moe-routing', 'ngram-embedding'] },
@@ -61,5 +61,5 @@ export function segmentsOf<T extends { id: string }>(familyId: string, items: T[
   const idx = sub.map((x) => items.findIndex((it) => it.id === x.start));
   idx.forEach((v, i) => { if (v < 0 || (i > 0 && v <= idx[i - 1])) throw new Error(`catalog: ${familyId} 的分段 ${sub[i].id} 的 start 不对`); });
   if (idx[0] !== 0) throw new Error(`catalog: ${familyId} 的第一段要从第一个组件开始`);
-  return sub.map((x, i) => ({ id: x.id, label: x.label, items: items.slice(idx[i], idx[i + 1] ?? items.length) }));
+  return sub.map((x, i) => ({ id: x.id, label: x.label, short: x.short, items: items.slice(idx[i], idx[i + 1] ?? items.length) }));
 }

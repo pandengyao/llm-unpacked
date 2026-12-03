@@ -1,0 +1,357 @@
+---
+// 分词页的九张图。全部在构建时画成 HTML，不加载脚本、不用按播放键。
+// 每张图直接摆出“默认条件”和“坏掉的条件”两种结果，读者一眼能来回对照；
+// 页尾那个“输入自己的句子”仍然是交互（它本来就是输入框，不是动画）。
+// 数据来自 src/data/tokenizer-figures.json，由 scripts/tokenizer/bpe_story.py 从 Qwen3-0.6B 的 tokenizer.json 生成。
+import data from '../../data/tokenizer-figures.json';
+
+interface Props { id: 'fig1' | 'fig2' | 'fig3' | 'fig4' | 'fig5' | 'fig6' | 'fig7' | 'fig8' | 'fig9'; label?: string; caption?: string }
+const { id, label, caption } = Astro.props;
+
+const d = data as any;
+const T = (x: string | string[]) => (Array.isArray(x) ? x.join('') : x);
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+// 图 1：整句的 11 个 token 和编号
+const fig1: { t: string; id: number; alt: number }[] = d.cuts.bpe.map((t: any, i: number) => ({ t: t.t, id: d.cuts.bpeIds[i], alt: i % 2 }));
+
+// 图 2：四种切法
+const fig2 = [
+  { label: '按字节', items: d.cuts.bytes.map((b: any) => b.t), vocab: '256', note: '什么文本都能表示，但一个汉字占 3 个，句号也占 3 个。' },
+  { label: '按字符', items: d.cuts.chars.map((b: any) => b.t), vocab: '约 15 万', note: '一个汉字一个 token。词表要收下所有字符，还得跟上 Unicode 每年新增的。' },
+  { label: '按词', items: d.cuts.words.map((b: any) => b.t), vocab: '没有上限', note: '切得最粗，但新词、错别字、人名总有漏网的，只能顶一个「未知词」。' },
+  { label: 'BPE', items: d.cuts.bpe.map((b: any) => b.t), vocab: '151,936', note: '常见串合成一块，少见串拆成字节；没有「未知词」。', hot: true },
+];
+
+// 图 3：字符拆成 UTF-8 字节
+const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, '0');
+const fig3 = d.bytes as { ch: string; bytes: number[] }[];
+
+// 图 4：训练 BPE 的 8 轮
+const train = d.train;
+const fig4 = train.rounds.map((r: any, i: number) => ({
+  n: i + 1, a: T(r.pick[0]), b: T(r.pick[1]), joined: T([...String(r.pick[0]), ...String(r.pick[1])]),
+  count: r.count, left: train.lens[i + 1], saved: train.saved[i],
+  ties: r.ties.length > 1 ? (r.ties as string[][]).map((x) => T(x)).join('、') : '',
+}));
+
+// 图 5：按规则表切新文本
+const toy = d.toyEncode[0].steps.map((s: any, i: number) => ({ i, items: s.tokens.map((t: any) => t.t), rank: s.rank }));
+const en = d.encode.find((e: any) => e.text === '␣unbelievably').steps;
+const enPicks = [0, 4, 8, en.length - 1].map((i: number, k: number) => ({
+  label: i === 0 ? '开始' : i === en.length - 1 ? '最后' : `第 ${i + 1} 步`,
+  items: en[i].tokens.map((t: any) => t.t),
+  last: k === 3,
+}));
+
+// 图 6：预切分
+const pretok = d.pretok.chunks.map((c: any, i: number) => ({ text: c.text, bytes: c.bytes, alt: i % 2, merged: c.tokens.map((t: any) => t.t) }));
+
+// 图 7：规则条数 → token 数（静态曲线，SVG）
+const R = d.rules;
+const MAXR = d.merges;
+const ranks: number[][] = R.chunks.map((c: any) => c.steps.filter((s: any) => s.rank != null).map((s: any) => s.rank));
+const doneAt = (ci: number, L: number) => ranks[ci].filter((r) => r <= L).length;
+const countAt = (L: number) => R.chunks.reduce((sum: number, c: any, ci: number) => sum + c.steps[doneAt(ci, L)].tokens.length, 0);
+const cuts = [...new Set(ranks.flat() as number[])].sort((a, b) => a - b);
+const CW = 720, CH = 190, X0 = 46, X1 = 700, Y0 = 150, Y1 = 22;
+const sx = (L: number) => X0 + (Math.log10(Math.max(L, 1)) / Math.log10(MAXR)) * (X1 - X0);
+const sy = (n: number) => Y0 - (n / R.bytes) * (Y0 - Y1);
+const r2 = (n: number) => +n.toFixed(2);
+let line = `M${r2(X0)},${r2(sy(R.bytes))}`;
+for (const c of cuts) line += ` H${r2(sx(c))} V${r2(sy(countAt(c)))}`;
+line += ` H${X1}`;
+const stops = [
+  { L: 0, n: R.bytes, lab: '一条规则都不用：57', anchor: 'start', dx: 6 },
+  { L: MAXR, n: countAt(MAXR), lab: '全部 151,387 条：11', anchor: 'end', dx: -6 },
+];
+---
+
+<figure class="figure tk">
+  <div class="figure-body">
+    {label && <p class="fig-label">{label}</p>}
+    <div class="tk-stage">
+      {id === 'fig1' && (
+        <div class="tokens">
+          {fig1.map((x) => (
+            <span class:list={['tk', x.alt ? 'alt' : '']}>
+              <span class="tx">{x.t === '␣' ? '␣' : x.t}</span>
+              <span class="id">{x.id}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {id === 'fig2' && (
+        <div class="cuts">
+          {fig2.map((r) => (
+            <div class:list={['cut', r.hot ? 'hot' : '']}>
+              <div class="cut-h">
+                <strong>{r.label}</strong>
+                <span class="n">{r.items.length} 个 token</span>
+                <span class="v">词表 {r.vocab}</span>
+              </div>
+              <div class="cut-row">
+                {r.items.map((t: string) => <span class="tk sm">{t === '␣' ? '␣' : t}</span>)}
+              </div>
+              <p class="cut-note">{r.note}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {id === 'fig3' && (
+        <table class="bytes">
+          <thead><tr><th>字符</th><th>UTF-8 字节</th><th></th></tr></thead>
+          <tbody>
+            {fig3.map((b) => (
+              <tr>
+                <td class="ch">{b.ch}</td>
+                <td class="bx">{b.bytes.map((v) => <span class="byte">{hex(v)}</span>)}</td>
+                <td class="n">{b.bytes.length} 个字节</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {id === 'fig4' && (
+        <>
+          <table class="train">
+            <thead>
+              <tr><th>轮</th><th>挑中出现最多的一对</th><th>合成</th><th>语料剩</th></tr>
+            </thead>
+            <tbody>
+              {fig4.map((r: any) => (
+                <tr>
+                  <td class="num">{r.n}</td>
+                  <td class="pair"><span class="tk xs">{r.a}</span> + <span class="tk xs">{r.b}</span> <span class="cnt">×{r.count}</span></td>
+                  <td><span class="tk xs new">{r.joined}</span></td>
+                  <td class="num">{r.left} 块 <span class="down">−{r.saved}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="foot">起点：10 个字母，语料共 {train.lens[0]} 块。每合并一处语料就少一块，所以挑出现最多的一对，通常就是让这一步缩得最多。第 1、3、5 轮有并列，表里按字母序选靠前的一对（真实实现各自有自己的规则）。</p>
+        </>
+      )}
+
+      {id === 'fig5' && (
+        <>
+          <p class="sub">没见过的词 lowest，只用那 8 条规则</p>
+          <ol class="steps plain">
+            {toy.map((s: any) => (
+              <li>
+                <span class="tk-row">{s.items.map((t: string) => <span class="tk sm">{t}</span>)}</span>
+                <span class="note">{s.rank != null ? `用第 ${s.rank} 条规则` : '没有能用的规则了'}</span>
+              </li>
+            ))}
+          </ol>
+          <p class="foot">low 和 est 都学过，所以切成两块。实在没有能用的规则，就停在单个字节。</p>
+          <p class="sub">长单词 ␣unbelievably，用 Qwen3 的全部 151,387 条规则</p>
+          <ol class="steps">
+            {enPicks.map((s: any) => (
+              <li>
+                <span class="when">{s.label}</span>
+                <span class="tk-row">{s.items.map((t: string) => <span class="tk sm">{t}</span>)}</span>
+                {s.last && <span class="note">停在这里</span>}
+              </li>
+            ))}
+          </ol>
+          <p class="foot">规则只记训练时哪一对先合并，不懂构词法，所以不会按 un / believ / ably 拆，而是停在 unbelie + vably。</p>
+        </>
+      )}
+
+      {id === 'fig6' && (
+        <>
+          <p class="sub">第一步：正则先把句子划成块（每个彩色框是一块）</p>
+          <div class="chunks">
+            {pretok.map((c: any) => (
+              <span class:list={['chunk', `a${c.alt}`]}>{c.text} <em>{c.bytes} 字节</em></span>
+            ))}
+          </div>
+          <p class="sub">第二步：每块内部各自合并，不跨块</p>
+          <ul class="merged">
+            {pretok.map((c: any) => (
+              <li><span class="src">{c.text}</span><span class="tk-row">{c.merged.map((t: string) => <span class="tk sm">{t}</span>)}</span></li>
+            ))}
+          </ul>
+          <p class="foot">「。」和 Tokenization 进了同一块，但规则表里没有能把它们合起来的规则，所以最后还是各占一个 token。数字一位一块，2026 永远是 4 个 token——这是切分规则定下的，跟学了多少规则无关。</p>
+        </>
+      )}
+
+      {id === 'fig7' && (
+        <>
+          <svg viewBox={`0 0 ${CW} ${CH}`} class="chart" role="img" aria-label="token 数随可用规则条数变化：从 57 个字节降到 11 个 token">
+            <text x="10" y="12" class="ax-t">token 数</text>
+            {[0, 20, 40].map((n) => (
+              <g><line x1={X0} x2={X1} y1={sy(n)} y2={sy(n)} class="gd" /><text x={X0 - 8} y={sy(n) + 4} class="ax-l" text-anchor="end">{n}</text></g>
+            ))}
+            <line x1={X0} x2={X1} y1={Y0} y2={Y0} class="ax" />
+            {[1, 10, 100, 1000, 10000, MAXR].map((t) => (
+              <text x={sx(t)} y={Y0 + 16} class="ax-l" text-anchor="middle">{t === MAXR ? '151,387' : fmt(t)}</text>
+            ))}
+            <text x={(X0 + X1) / 2} y={Y0 + 34} class="ax-t" text-anchor="middle">可用的规则条数（对数刻度）</text>
+            <path d={line} class="ln" />
+            {stops.map((s) => (
+              <g><circle cx={sx(s.L || 1)} cy={sy(s.n)} r="3.4" class="pt" /><text x={sx(s.L || 1) + s.dx} y={sy(s.n) - 7} class="pt-t" text-anchor={s.anchor}>{s.lab}</text></g>
+            ))}
+          </svg>
+          <p class="foot">曲线来自这句话自己的 57 个字节和 46 条用到的规则，不是示意。纵轴封顶 57——规则再少也不会比一个个字节更细。</p>
+        </>
+      )}
+
+      {id === 'fig8' && (
+        <>
+          <div class="emb">
+            <ul class="emb-toks">
+              {d.cuts.bpe.slice(0, 4).map((t: any, i: number) => (
+                <li><span class="tk">{t.t}</span><span class="arrow">→</span><span class="rid">第 {fmt(d.cuts.bpeIds[i])} 行</span></li>
+              ))}
+              <li class="more">…</li>
+            </ul>
+            <div class="matrix" aria-hidden="true">
+              <div class="m-h">嵌入矩阵　{fmt(d.emb.rows)} 行 × {d.emb.dim} 列</div>
+              {Array.from({ length: 6 }, (_, r) => (
+                <div class="m-row">{Array.from({ length: 18 }, (_, c) => <i style={`opacity:${(0.10 + ((r * 7 + c * 3) % 5) * 0.07).toFixed(2)}`} />)}</div>
+              ))}
+              <div class="m-fade">…</div>
+            </div>
+          </div>
+          <p class="foot">每个编号就是上面矩阵的一行；每一行是一个 {d.emb.dim} 维向量，里面的数值是训练语言模型时学出来的，和分词器无关。0–255 号是 256 个基础字节，256–151,642 号是合并出来的 token，151,643 号起是三个直接加进去的特殊标记（&lt;|endoftext|&gt;、&lt;|im_start|&gt;、&lt;|im_end|&gt;）。矩阵有 {fmt(d.emb.rows)} 行，比分出去的编号多；多出来的行没有对应任何 token。</p>
+        </>
+      )}
+
+      {id === 'fig9' && (
+        <div class="facts">
+          {([
+            ['空格', d.facts.space],
+            ['数字', d.facts.digits],
+            ['生僻字', d.facts.rare],
+            ['单词', d.facts.berry],
+          ] as [string, [string, any[]][]][]).map(([g, items]) => (
+            <div class="fact-g">
+              <span class="g">{g}</span>
+              <ul>
+                {items.map(([text, toks]) => (
+                  <li><span class="src">{text}</span><span class="tk-row">{toks.map((t: any) => <span class="tk sm">{t.t}</span>)}</span></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  </div>
+  {caption && <figcaption class="caption">{caption}</figcaption>}
+</figure>
+
+<style>
+  .tk .fig-label { margin: 0 0 0.9rem; font-size: var(--t-micro); font-weight: 600; color: var(--text); letter-spacing: 0.04em; }
+  .tk-stage { border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--diagram-bg); padding: 1.15rem 1.2rem; }
+  .tk-stage :where(p, ul, ol, table) { margin: 0; }
+
+  /* token 方块 */
+  .tk {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 1.9rem; padding: 0.2rem 0.42rem; border: 1.4px solid var(--fig-line); border-radius: 6px;
+    background: var(--surface); color: var(--fig-ink); font-size: 0.92rem; line-height: 1.25; white-space: pre;
+  }
+  .tk .tx { font-family: var(--font-ui); }
+  .tk .id { margin-top: 1px; font-family: var(--font-code); font-size: 0.62rem; color: var(--soft); }
+  .tk.alt { background: color-mix(in srgb, var(--c-obj-1) 7%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-1) 34%, var(--fig-line)); }
+  .tk.sm { font-size: 0.78rem; padding: 0.14rem 0.34rem; min-width: 1.5rem; }
+  .tk.xs { font-size: 0.72rem; padding: 0.1rem 0.3rem; min-width: 1.3rem; }
+  .tk.new { border-color: color-mix(in srgb, var(--c-obj-1) 45%, var(--fig-line)); background: color-mix(in srgb, var(--c-obj-1) 12%, var(--surface)); color: var(--c-obj-1-ink); }
+
+  .tokens { display: flex; flex-wrap: wrap; gap: 0.4rem 0.32rem; }
+
+  /* 图 2 四种切法 */
+  .cuts { display: grid; gap: 0.9rem; }
+  .cut { display: grid; gap: 0.4rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--hair); }
+  .cut:last-child { border-bottom: 0; padding-bottom: 0; }
+  .cut-h { display: flex; align-items: baseline; gap: 0.7rem; }
+  .cut-h strong { font-size: 0.86rem; color: var(--ink); font-weight: 650; }
+  .cut-h .n { font-size: 0.78rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .cut-h .v { font-size: 0.72rem; color: var(--soft); }
+  .cut-row { display: flex; flex-wrap: wrap; gap: 0.16rem; }
+  .cut-row .tk { min-width: 1.3rem; padding: 0.1rem 0.16rem; font-size: 0.7rem; border-radius: 4px; }
+  .cut-note { font-family: var(--font-serif); font-size: 0.86rem; color: var(--text); }
+  .cut.hot .cut-h strong, .cut.hot .cut-h .n { color: var(--c-obj-1-ink); }
+  .cut.hot .cut-row .tk { border-color: color-mix(in srgb, var(--c-obj-1) 38%, var(--fig-line)); background: color-mix(in srgb, var(--c-obj-1) 10%, var(--surface)); }
+
+  /* 图 3 字节 */
+  .bytes { width: 100%; border-collapse: collapse; }
+  .bytes th { padding: 0 0.6rem 0.45rem 0; font-size: 0.7rem; color: var(--soft); font-weight: 500; text-align: left; }
+  .bytes td { padding: 0.25rem 0.6rem 0.25rem 0; }
+  .bytes .ch { font-size: 1.25rem; color: var(--fig-ink); width: 3.4rem; }
+  .bytes .bx { white-space: nowrap; }
+  .byte { display: inline-block; margin-right: 0.24rem; padding: 0.1rem 0.34rem; border: 1px solid color-mix(in srgb, var(--c-obj-1) 32%, var(--fig-line)); border-radius: 4px; background: color-mix(in srgb, var(--c-obj-1) 9%, var(--surface)); color: var(--c-obj-1-ink); font-family: var(--font-code); font-size: 0.74rem; }
+  .bytes .n { font-size: 0.76rem; color: var(--soft); }
+
+  /* 图 4 训练 */
+  .train { width: 100%; border-collapse: collapse; }
+  .train th { padding: 0 0.7rem 0.45rem 0; font-size: 0.7rem; color: var(--soft); font-weight: 500; text-align: left; border-bottom: 1px solid var(--fig-line); }
+  .train td { padding: 0.32rem 0.7rem 0.32rem 0; border-bottom: 1px dashed var(--hair); vertical-align: middle; }
+  .train .num { font-family: var(--font-code); font-size: 0.76rem; color: var(--fig-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .train .pair { white-space: nowrap; }
+  .train .cnt { margin-left: 0.3rem; font-size: 0.74rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .train .down { color: var(--soft); font-size: 0.72rem; }
+
+  /* 图 5 步骤 */
+  .sub { margin: 0.95rem 0 0.5rem !important; font-size: var(--t-micro); font-weight: 600; color: var(--text); letter-spacing: 0.03em; }
+  .sub:first-child { margin-top: 0 !important; }
+  .steps { list-style: none; padding: 0; display: grid; gap: 0.32rem; }
+  .steps li { display: grid; grid-template-columns: 3.6rem 1fr auto; align-items: center; gap: 0.5rem; }
+  .steps.plain li { grid-template-columns: 1fr auto; }
+  .steps .when { font-size: 0.74rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .steps .note { font-size: 0.72rem; color: var(--soft); white-space: nowrap; }
+  .tk-row { display: flex; flex-wrap: wrap; gap: 0.2rem; min-width: 0; }
+  .foot { margin-top: 0.8rem !important; font-family: var(--font-serif); font-size: 0.86rem; line-height: 1.78; color: var(--text); }
+
+  /* 图 6 预切分 */
+  .chunks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .chunk { padding: 0.26rem 0.5rem; border: 1px solid var(--fig-line); border-radius: 6px; font-size: 0.86rem; color: var(--fig-ink); white-space: pre; }
+  .chunk em { margin-left: 0.35rem; font-style: normal; font-size: 0.66rem; color: var(--soft); }
+  .chunk.a0 { background: color-mix(in srgb, var(--c-obj-1) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-1) 32%, var(--fig-line)); }
+  .chunk.a1 { background: color-mix(in srgb, var(--c-obj-2) 12%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-2) 32%, var(--fig-line)); }
+  .merged { list-style: none; padding: 0; display: grid; gap: 0.34rem; }
+  .merged li { display: grid; grid-template-columns: 11rem 1fr; align-items: center; gap: 0.6rem; }
+  .src { font-size: 0.82rem; color: var(--fig-text); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .merged .tk-row { flex-wrap: nowrap; overflow-x: auto; }
+
+  /* 图 7 曲线 */
+  .chart { display: block; width: 100%; height: auto; }
+  .chart .gd { stroke: var(--fig-line); stroke-dasharray: 2 3; }
+  .chart .ax { stroke: var(--fig-ink); stroke-width: 1; }
+  .chart .ln { fill: none; stroke: var(--c-obj-1); stroke-width: 1.6; }
+  .chart .pt { fill: var(--c-obj-1); stroke: var(--c-obj-1-ink); stroke-width: 1.1; }
+  .chart .ax-l { font-size: 10px; fill: var(--soft); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+  .chart .ax-t { font-size: 10.5px; fill: var(--soft); font-family: var(--font-ui); }
+  .chart .pt-t { font-size: 10.5px; fill: var(--c-obj-1-ink); font-family: var(--font-ui); }
+
+  /* 图 8 嵌入矩阵 */
+  .emb { display: grid; grid-template-columns: minmax(12rem, auto) 1fr; gap: 1.4rem; align-items: center; }
+  .emb-toks { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+  .emb-toks li { display: flex; align-items: center; gap: 0.45rem; }
+  .emb-toks .arrow { color: var(--soft); font-size: 0.8rem; }
+  .emb-toks .rid { font-size: 0.78rem; color: var(--fig-text); font-variant-numeric: tabular-nums; }
+  .emb-toks .more { color: var(--soft); font-size: 0.8rem; }
+  .matrix { border: 1px solid var(--fig-line); border-radius: 6px; padding: 0.5rem 0.6rem; background: var(--surface); display: grid; gap: 0.18rem; }
+  .m-h { font-size: 0.7rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .m-row { display: grid; grid-template-columns: repeat(18, 1fr); gap: 0.16rem; }
+  .m-row i { display: block; height: 0.6rem; border-radius: 1.5px; background: var(--fig-ink); }
+  .m-fade { font-size: 0.7rem; color: var(--soft); text-align: center; }
+
+  /* 图 9 事实 */
+  .facts { display: grid; gap: 0.8rem; }
+  .fact-g { display: grid; grid-template-columns: 3.4rem 1fr; gap: 0.7rem; align-items: start; }
+  .fact-g .g { padding-top: 0.22rem; font-size: 0.72rem; color: var(--soft); }
+  .fact-g ul { list-style: none; padding: 0; display: grid; gap: 0.28rem; }
+  .fact-g li { display: grid; grid-template-columns: 9rem 1fr; align-items: center; gap: 0.6rem; }
+  @media (max-width: 40rem) {
+    .fact-g li, .merged li { grid-template-columns: 1fr; gap: 0.2rem; }
+    .steps li { grid-template-columns: 1fr; }
+    .emb { grid-template-columns: 1fr; }
+  }
+</style>

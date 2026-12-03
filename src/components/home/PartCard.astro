@@ -30,12 +30,15 @@ const sub = label ? (label.startsWith(p.name) ? '是否使用，config 没写明
     flex-direction: column;
     height: 100%;
     min-width: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--hair);
     border-radius: var(--r-md);
     background: var(--surface);
-    transition: border-color var(--dur-1) var(--ease-out);
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
   }
-  .card:hover, .card:focus-visible { border-color: var(--brand); }
+  /* 悬停只抬一点点：阴影和描线一起变，卡片不跳 */
+  .card:hover, .card:focus-visible { border-color: var(--brand-line); box-shadow: var(--shadow); }
+  @media (prefers-reduced-motion: no-preference) { .card:hover { transform: translateY(-1px); } }
   .card:hover .name, .card:focus-visible .name { color: var(--brand); }
   .thumb { display: block; border-radius: calc(var(--r-md) - 1px) calc(var(--r-md) - 1px) 0 0; background: var(--diagram-bg); border-bottom: 1px solid var(--hair); overflow: hidden; }
   .thumb :global(.aux) { display: none; }

@@ -3,11 +3,11 @@ import Base from '../../layouts/Base.astro';
 import { labs, labHref } from '../../data/labs';
 const base = import.meta.env.BASE_URL;
 ---
-<Base title="交互实验室" description="调参数、读中间结果，验证注意力、缓存、专家路由与推理调度。">
+<Base title="实验" description="静态图讲不清的地方，自己调参数、读中间结果：注意力、缓存、专家路由与推理调度。">
   <main class="page lab-index">
     <header class="page-head">
       <p class="eyebrow"><a href={base}>LLM Unpacked</a></p>
-      <h1>交互实验室</h1>
+      <h1>实验</h1>
       <p class="lead">从同一个输入出发，逐步查看模型怎样计算、推理系统怎样处理请求。</p>
     </header>
     <a class="first-lab" href={labHref(base, 'next-token')}>

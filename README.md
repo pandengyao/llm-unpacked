@@ -2,13 +2,13 @@
 
 中文 | [English](README.en.md)
 
-一个中文交互式大语言模型图鉴。沿着一个 token 看分词、注意力、前馈网络和采样，再从推理服务的角度研究缓存、调度与量化。[打开网站](https://pandengyao.github.io/llm-unpacked/)
+一本中文的大语言模型图解手册。沿着一个 token 看分词、注意力、前馈网络和采样，再从推理服务的角度研究缓存、调度与量化。每页先用静态图讲清一个设计，静态图画不清的地方才配可操作的交互图。[打开网站](https://pandengyao.github.io/llm-unpacked/)
 
 ## 从哪里开始
 
-- [模型结构](https://pandengyao.github.io/llm-unpacked/structure/)和[工程实现](https://pandengyao.github.io/llm-unpacked/systems/)按问题组织 47 个组件讲解。页面包含本质句、交互图、模型用例及关联阅读。
+- [模型结构](https://pandengyao.github.io/llm-unpacked/structure/)和[工程实现](https://pandengyao.github.io/llm-unpacked/systems/)按问题组织 47 个组件讲解。页面包含本质句、图解、模型用例及关联阅读。
 - [热门模型](https://pandengyao.github.io/llm-unpacked/models/)列出公开配置、逐层结构和组件选择。[模型比较](https://pandengyao.github.io/llm-unpacked/compare/)支持在相同条件下估算存储开销。
-- [交互实验室](https://pandengyao.github.io/llm-unpacked/labs/)提供五个可逐步操作的实验，涵盖 Attention、KV cache、MoE、推理调度和下一 token 生成。矩阵运算在浏览器里执行，调度时间来自离散事件模拟，容量与通信量按各实验的假设估算。
+- [实验](https://pandengyao.github.io/llm-unpacked/labs/)放五个静态图讲不清的过程，涵盖 Attention、KV cache、MoE、推理调度和下一 token 生成。矩阵运算在浏览器里执行，调度时间来自离散事件模拟，容量与通信量按各实验的假设估算。
 - 可以从[学习路径](https://pandengyao.github.io/llm-unpacked/paths/)串起相关主题，也可以从[问答图鉴](https://pandengyao.github.io/llm-unpacked/questions/)查一个具体问题。
 
 ## 本地开发

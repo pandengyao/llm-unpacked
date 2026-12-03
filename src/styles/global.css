@@ -8,7 +8,7 @@
   --ink: #192522;
   --text: #364440;
   --soft: #56645f;
-  --faint: #a1a1aa;
+  --faint: #71717a;
   --line: #dce3dd;
   --hair: #e9eee9;
   /* 家族标题上的分隔线：原来是黑线，太硬，改成比普通边线深一档的灰 */
@@ -61,6 +61,17 @@
   --font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Songti SC', serif;
   --font-code: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
 
+  /* 字号阶梯：全站只用这几档，新的界面元素从这里取，不再随手写 0.71rem。
+     正文 1.0625rem（17px）；次要 0.875rem（14px）；小字 0.8125rem（13px，macOS 最小 10pt）；
+     比 0.8125 更小的只允许出现在图内刻度，而且不得低于 0.75rem（12px）。 */
+  --t-display: 2.1rem;
+  --t-title: 1.35rem;
+  --t-lead: 1.15rem;
+  --t-body: 1.0625rem;
+  --t-ui: 0.875rem;
+  --t-small: 0.8125rem;
+  --t-micro: 0.75rem;
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -80,8 +91,8 @@
   --knowledge-strip: 2.75rem;
   --toc: 13rem;
   --measure: 44rem;
-  --control-min: 2rem;
-  --control-text: 0.84rem;
+  --control-min: 2.125rem;
+  --control-text: 0.875rem;
   --figure-pad: clamp(0.85rem, 4cqi, 1.75rem);
   --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
   /* 圆角三档：按钮和输入框 / 卡片 / 交互图和大容器 */
@@ -117,7 +128,7 @@
   --ink: #edf4ef;
   --text: #cedbd3;
   --soft: #a5b6ad;
-  --faint: #71717a;
+  --faint: #96969f;
   --line: #303d36;
   --hair: #212c26;
   --rule: #43554b;
@@ -139,7 +150,7 @@
   --fig-fill: #26272b;
   --tone-compress: #7fb0d0;
   --tone-linear: #c2bf6a;
-  --fig-text: var(--fig-soft);
+  --fig-text: #a0a0a8;
   --c-key-ink: var(--c-key);
   --c-value-ink: var(--c-value);
   --c-bad-ink: var(--c-bad);
@@ -281,11 +292,11 @@ details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before,
 .figure .caption {
   margin: 0;
   padding: 0.85rem var(--figure-pad);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   background: var(--bg);
-  font-size: 0.82rem;
-  color: var(--soft);
-  line-height: 1.65;
+  font-size: var(--t-small);
+  color: var(--text);
+  line-height: 1.7;
 }
 
 /* 共用参数按钮，包括模型、实验选项和图解阶段。 */
@@ -294,9 +305,9 @@ details[open]:not([data-want='closed']):not(.group):not(.seg) > summary::before,
   -webkit-tap-highlight-color: transparent;
   font-size: var(--control-text);
   min-height: var(--control-min);
-  padding: 0 0.85rem;
+  padding: 0 0.9rem;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   cursor: pointer;

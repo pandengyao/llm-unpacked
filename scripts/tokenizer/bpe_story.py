@@ -1,7 +1,7 @@
 # 生成分词页（src/content/topics/zh/tokenizer.mdx）九张图用的数据。
 # 用法：python3 scripts/tokenizer/bpe_story.py <Qwen3-0.6B-Base 目录里的 tokenizer.json>
 #   同一目录下还要有 config.json 和 model.safetensors（图 8 取嵌入矩阵的行）。
-# 输出写到 src/components/widgets/bpe/data.json。脚本会逐条核对：逐步合并的结果和分词器实际输出一致，
+# 输出写到 src/data/tokenizer-figures.json。脚本会逐条核对：逐步合并的结果和分词器实际输出一致，
 # “只用前 N 条规则”在每个断点上的结果和逐步合并的中间状态一致，合并出来的 token 编号 = 256 + 规则序号（从 0 数）。
 import json, pathlib, sys
 from collections import Counter
@@ -226,6 +226,6 @@ with open(st, 'rb') as f:
     ids = out['cuts']['bpeIds']
     out['emb'] = {'rows': rows_n, 'dim': dim, 'k': 32, 'vec': {str(i): row(i) for i in ids}}
 
-dest = pathlib.Path(__file__).resolve().parents[2] / 'src/components/widgets/bpe/data.json'
+dest = pathlib.Path(__file__).resolve().parents[2] / 'src/data/tokenizer-figures.json'
 dest.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 print('wrote', dest, dest.stat().st_size, 'bytes')
