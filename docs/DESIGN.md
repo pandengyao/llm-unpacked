@@ -21,6 +21,7 @@
 | Tailwind 文档 | 正文区两侧很淡的底纹；示例放在一块浅色画布上 | 斜线图案本身 |
 | Teenage Engineering | 每个导航项配一个线条小插画，增加辨识度 | 浅灰工业风配色 |
 | Ciechanowski、Sam Rose、Distill（第一轮） | 图是主角，图干净、元素少、只用两三种饱和色 | |
+| [apple-design-skill](https://github.com/dickwu/apple-design-skill)（Apple HIG 设计审查 skill） | 无障碍底线（对比度、字号与控件最小尺寸、键盘操作、不单靠颜色表意、`prefers-reduced-motion`）、界面让位于内容、审美克制与设计走查视角 | iOS/macOS 原生外壳控件（Tab Bar、Sheet、Liquid Glass 毛玻璃） |
 | 我们自己的内容 | 首页画出模型结构图；33 张组件插图；概念色体系 | |
 
 我先写了一版方案，然后对照“看起来像不像任何一个现成网站”复查，改了两处：
@@ -246,6 +247,8 @@
 ### 验收
 
 改动后先跑 `node scripts/perf/run.mjs <kv-cache 页地址> scripts/perf/suite.js`（必须返回 0），再用无头 Chrome 测：收起/展开侧栏、拖宽、折叠、搜索、逐步图连点、计算器换模型，每帧不超过 16.7ms（页面加载完以后）；减少动态效果下没有位移动画。脚本在 `scripts/perf/`（用法见那里的 README），量过再交付。
+
+视觉与交互走查时，可配合 [`dickwu/apple-design-skill`](https://github.com/dickwu/apple-design-skill)（`npx skills add dickwu/apple-design-skill`）按五个维度核对：无障碍（正文与小字对比度、控件点击热区、键盘聚焦、不单靠颜色区分状态）、桌面端约定、视觉层次与克制（拿掉一个装饰会不会更好、有没有落入千篇一律的生成式 UI 模板）、交互反馈、以及与本站定位的一致性。
 
 ### 交互图的状态句（2026-11-27 补）
 
