@@ -242,7 +242,10 @@ html[data-side='closed'] .page { margin-inline: auto; }
 /* 正文 */
 /* 正文：17px / 1.8 行高 / 40 字一行。1.8 是中文长文的舒适值（拉丁 1.55 就够，汉字字面撑满 em 框）。
    text-autospace 让中英文边界自动留 1/8 em；正文里不要再手敲空格，两者叠加不会变成双倍，但混用会不匀。 */
+/* 正文两端对齐：中文书籍的习惯，每行撑满到右边，只有段落最后一行靠左。
+   inter-character 让多出来的空隙平均分到每个字之间，而不是全塞进英文单词两边的空格里 */
 .prose { max-width: var(--measure); font-size: 16.5px; line-height: 1.8; line-break: strict; text-autospace: normal; }
+.prose > p, .prose > ul > li, .prose > ol > li, .prose > blockquote p { text-align: justify; text-justify: inter-character; }
 .prose :is(h2, h3, h4) { letter-spacing: 0; }
 .prose p, .prose li { text-wrap: pretty; }
 .prose :is(p, li, td) code { overflow-wrap: anywhere; }

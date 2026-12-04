@@ -203,7 +203,9 @@ const toc = headings.filter((h: any) => h.depth === 2);
   update();
 </script>
 <style>
-  .knowledge-article { min-height: 100%; --measure: 45rem; }
+  /* 正文和图同宽：整个内容栏就是正文栏（45rem），图、先猜一猜、实验、表格都和文字左右对齐，
+     右边缘是一条直线。正文不再加宽：720px 在 16.5px 下约 44 个汉字，已到中文长文的舒适上限 */
+  .knowledge-article { min-height: 100%; --measure: 45rem; max-width: calc(var(--measure) + 2 * var(--knowledge-gutter)); }
   .knowledge-article .page-head { margin-bottom: 2.5rem; }
   .full-name { margin: -0.4rem 0 0.75rem; font-size: 0.95rem; color: var(--soft); }
   /* 中文标题不收紧字距：负字距会让汉字笔画互相顶住。41px 档，和正文形成 2.4× 的落差 */
@@ -245,7 +247,7 @@ const toc = headings.filter((h: any) => h.depth === 2);
      不用底色、不用圆角，只用一条墨绿竖线，和图的卡片区分开。 */
   .essence { max-width: var(--measure); margin: 0 0 2.5rem; padding: 0.15rem 0 0.15rem 1.1rem; border-left: 2px solid var(--brand); }
   .e-label { margin: 0 0 0.35rem; font-size: 0.75rem; font-weight: 650; color: var(--ink); letter-spacing: 0.04em; }
-  .e-text { margin: 0; font-family: var(--font-serif); font-size: 1.08rem; line-height: 1.85; color: var(--ink); text-wrap: pretty; }
+  .e-text { margin: 0; font-family: var(--font-serif); font-size: 1.08rem; line-height: 1.85; color: var(--ink); text-wrap: pretty; text-align: justify; text-justify: inter-character; }
   .e-text.soft { font-size: 0.98rem; color: var(--text); }
   .e-src { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--soft); }
   .e-view { margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px dashed var(--line); }
