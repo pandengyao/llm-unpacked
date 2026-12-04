@@ -24,9 +24,9 @@ export const structureFamilies: Family[] = [
     // 段名：冒号前是专业名称（侧栏只显示这一半），冒号后是一句白话（图鉴的段标题显示全文）
     sub: [
       { id: 'basics', label: '基础', start: 'attention' },
-      { id: 'kv-sharing', label: 'KV 共享与压缩：少存 K、V', short: 'KV 共享与压缩', start: 'mqa' },
-      { id: 'sparse', label: '局部、稀疏与压缩注意力：让参与计算的条目变少', short: '稀疏与压缩注意力', start: 'swa' },
-      { id: 'linear', label: '线性注意力与状态空间：用固定大小的状态代替 KV cache', short: '线性注意力与 SSM', start: 'gated-deltanet' },
+      { id: 'kv-sharing', label: 'KV 共享与压缩：少存 K、V', short: 'KV 压缩', start: 'mqa' },
+      { id: 'sparse', label: '局部、稀疏与压缩注意力：让参与计算的条目变少', short: '稀疏注意力', start: 'swa' },
+      { id: 'linear', label: '线性注意力与状态空间：用固定大小的状态代替 KV cache', short: '线性注意力', start: 'gated-deltanet' },
     ] },
   { id: 'ffn', title: 'FFN', icon: 'Boxes', question: '每个位置上的加工：哪些要现算，哪些可以直接查表',
     items: ['swiglu', 'moe', 'moe-routing', 'ngram-embedding'] },
