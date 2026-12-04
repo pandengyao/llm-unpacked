@@ -219,13 +219,10 @@
   const lane = (i: number) => Y - 8 + i * 4;  // 残差流里每个词的车道
 </script>
 
-<figure class="diagram" aria-labelledby="diagram-title">
+<figure class="diagram" aria-labelledby="site-title">
   <figcaption class="head">
-    <div>
-      <h2 id="diagram-title">Transformer 结构图</h2>
-      <p>从分词到下一个 token</p>
-    </div>
-    <span class="key"><span aria-hidden="true"></span>残差流</span>
+    <h1 id="site-title">大模型为什么长成现在这样</h1>
+    <p class="lede">从 GPT-2 到 DeepSeek、Qwen、Kimi，大模型的骨架没怎么变，变的是里面的组件：位置编码换成了 RoPE，注意力为了少占显存有了 GQA、MLA 和线性注意力，FFN 换成了每次只用一小部分专家的 MoE。下面是一个词生成出来要经过的每一块：悬停看它回答的问题，点进去就是那一页；也可以换成一个真实模型，看它在每一块上怎么选。</p>
   </figcaption>
 
   <nav class="pan-nav" aria-label="跳到图中的阶段">
@@ -234,7 +231,7 @@
     {/each}
   </nav>
   <div class="canvas" id="transformer-canvas" bind:this={canvas} tabindex="0" onscroll={trackStage} onmouseleave={() => (hover = null)} onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hover = null; }} role="group" aria-label="大语言模型的结构图">
-    <svg viewBox="0 0 {diagramWidth} 304" class="fig" class:has-model={!!model} bind:this={svgEl}>
+    <svg viewBox="28 0 1226 296" class="fig" class:has-model={!!model} bind:this={svgEl}>
       <defs>
         <marker id="md-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--fig-soft)" />
@@ -243,12 +240,6 @@
           <path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--c-residual)" />
         </marker>
       </defs>
-
-      <g class="stages" aria-hidden="true">
-        <text x="28" y="25">输入</text><line x1="66" y1="21" x2="280" y2="21" />
-        <text x="344" y="25">Transformer 层</text><line x1="452" y1="21" x2="918" y2="21" />
-        <text x="964" y="25">输出</text><line x1="1002" y1="21" x2="1240" y2="21" />
-      </g>
 
       <!-- 1. 分词：一句话切成 5 个 token，竖排，和右边每一行向量对齐 -->
       <a id="stage-input" href={href('tokenizer')} onmouseenter={on('tokenizer')} onfocus={on('tokenizer')} class="hit" class:dim={isDim(['tokenizer'])} aria-label="分词">
@@ -392,10 +383,6 @@
     </svg>
   </div>
 
-  <div class="models">
-    <ModelPicker value={modelId} onpick={pick} label="对照模型" general />
-  </div>
-
   <p class="hint" aria-live="polite">
     {#if hover && (byId[hover] || hover === 'residual-stream')}
       {@const own = hover === 'residual-stream' ? undefined : model ? partNote(model, hover, layers) : undefined}
@@ -414,10 +401,13 @@
         <span class="hint-q">图中显示该模型的注意力、FFN 和位置编码配置。</span>
       {/if}
     {:else}
-      <span class="hint-name solo">通用结构</span>
-      <span class="hint-q">{prevName ? `已从 ${prevName} 切回通用结构。` : '悬停或用 Tab 聚焦模块查看说明，点击打开讲解。'}</span>
+      <span class="hint-q">{prevName ? `已从 ${prevName} 切回通用结构。` : '这是大多数模型共有的结构。'}</span>
     {/if}
   </p>
+
+  <div class="models">
+    <ModelPicker value={modelId} onpick={pick} general />
+  </div>
 
   {#if model}
     <div class="detail" transition:reveal={{ d: 3 }}>
@@ -449,29 +439,17 @@
       </div>{/key}
     </div>
   {/if}
-  <details class="diagram-notes">
-    <summary>结构说明</summary>
-    <p>从 GPT-2 到 DeepSeek、Qwen、Kimi，大模型的骨架没怎么变，变的是里面的组件：位置编码换成了 RoPE，注意力为了少占显存有了 GQA、MLA 和线性注意力，FFN 换成了每次只用一小部分专家的 MoE。图里是一枚 token 生成出来要经过的每一块。换一个真实模型，可以看到它在每一块上怎么选。</p>
-  </details>
 </figure>
 
 <style>
-  .diagram { margin: 0; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--surface); }
-  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); padding: .9rem clamp(1rem, 2vw, 1.6rem); }
-  .head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem var(--space-4); }
-  .head h2 { margin: 0; font-size: clamp(1.15rem, 1.6vw, 1.38rem); }
-  .head p { margin: 0; color: var(--soft); font-size: var(--t-small); }
-  .key { display: inline-flex; align-items: center; gap: 0.45rem; font-size: var(--t-small); color: var(--soft); align-self: baseline; }
-  .key span { width: 1.3rem; height: 3px; border-radius: 3px; background: var(--c-residual); }
-  .models { position: relative; z-index: 2; padding: .45rem clamp(1rem, 2vw, 1.6rem); border-bottom: 1px solid var(--line); background: var(--side-bg); }
+  /* 第一版：一整张白卡，标题和导语就是全站开场，图直接放在卡里，不再分隔成多层条带 */
+  .diagram { margin: 0; padding: 1.75rem 2rem 1.75rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-sm); }
+  .head { margin: 0 0 0.5rem; }
+  .head h1 { font-size: 2rem; line-height: 1.3; letter-spacing: 0; margin: 0 0 0.7rem; font-weight: 650; color: var(--ink); }
+  .lede { margin: 0; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.9; color: var(--text); text-wrap: pretty; }
+  .models { position: relative; z-index: 2; margin-top: 1rem; padding: 0.85rem 1rem; border-radius: var(--r-md); background: var(--wash); }
   .pan-nav { display: none; }
-  .canvas {
-    padding: 0.35rem 0.75rem 0;
-    border-block: 1px solid var(--line);
-    background-color: var(--diagram-bg);
-    background-image: linear-gradient(color-mix(in srgb, var(--grid-line) 50%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--grid-line) 50%, transparent) 1px, transparent 1px);
-    background-size: 1.25rem 1.25rem;
-  }
+  .canvas { margin: 0 -0.5rem; }
   .canvas:focus-visible { outline-offset: -3px; }
   .stages text { font-size: 12px; font-weight: 600; fill: var(--fig-text); }
   .stages line { stroke: var(--fig-line); }
@@ -554,17 +532,15 @@
   @keyframes fresh-in { from { opacity: 0; } }
   @keyframes fresh-mark { 0%, 60% { stroke: var(--fig-fill); stroke-width: 7px; } 100% { stroke: transparent; stroke-width: 7px; } }
 
-  .hint { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: baseline; gap: 0.2rem 0.7rem; min-height: 5rem; margin: 0; padding: 0.8rem clamp(1rem, 2vw, 1.6rem); font-size: 0.88rem; line-height: 1.6; }
+  /* 提示语居中、固定三行高：悬停不同模块时高度不变，下面的选择器不跳 */
+  .hint { display: grid; grid-template-columns: auto auto; justify-content: center; align-content: start; column-gap: 0.6rem; row-gap: 0.2rem; height: calc(1.6em * 3 + 0.2rem); overflow: hidden; margin: 0 auto; max-width: 62rem; font-size: 0.94rem; line-height: 1.6; text-align: center; }
   .hint-name { grid-row: 1; grid-column: 1; color: var(--ink); font-weight: 650; }
-  .hint-tag { grid-row: 1; grid-column: 2; font-size: 0.75rem; color: var(--brand); }
-  .hint-q { grid-row: 2; grid-column: 1 / -1; color: var(--soft); }
+  .hint-tag { grid-row: 1; grid-column: 2; align-self: center; font-size: 0.74rem; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--wash); color: var(--soft); }
+  .hint-q { grid-row: 2; grid-column: 1 / -1; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .hint-name.solo { grid-column: 1 / -1; }
   .hint-in { color: var(--ink); }
   .detail { margin: 0 clamp(1rem, 2vw, 1.6rem); border-top: 1px solid var(--line); padding-block: var(--space-4); }
-  .diagram-notes { border-top: 1px solid var(--line); padding: 0.6rem clamp(1rem, 2vw, 1.6rem); font-size: 0.82rem; }
-  .diagram-notes summary { cursor: pointer; color: var(--soft); }
-  .diagram-notes summary:hover { color: var(--ink); }
-  .diagram-notes p { max-width: var(--measure); line-height: 1.75; color: var(--text); }
+
   .model-link { white-space: nowrap; text-decoration: underline; text-underline-offset: 0.2em; }
   .strip-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-bottom: 0.5rem; }
   .strip-title { font-size: 0.86rem; font-weight: 600; color: var(--ink); }

@@ -1,23 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="LLM Unpacked">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1c7d68"/>
-      <stop offset="1" stop-color="#0f4c3f"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
-  <g fill="none" stroke="#dff3ea" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" opacity="0.42">
-    <rect x="13" y="13" width="16" height="16" rx="3.5"/>
-    <rect x="35" y="13" width="16" height="16" rx="3.5"/>
-    <rect x="13" y="35" width="16" height="16" rx="3.5"/>
-    <rect x="35" y="35" width="16" height="16" rx="3.5"/>
-  </g>
-  <g fill="#eaf7f1">
-    <rect x="13" y="13" width="16" height="16" rx="3.5"/>
-    <rect x="13" y="35" width="16" height="16" rx="3.5"/>
-    <rect x="35" y="35" width="16" height="16" rx="3.5"/>
-  </g>
-  <g transform="rotate(-13 43 21)">
-    <rect x="34" y="12" width="18" height="18" rx="4" fill="#8fe6c4" stroke="#0f4c3f" stroke-width="1.6"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <style>
+    .side { fill: #18181b; opacity: .35; }
+    .mid { fill: #0f766e; }
+    @media (prefers-color-scheme: dark) {
+      .side { fill: #f4f4f5; opacity: .45; }
+      .mid { fill: #2dd4bf; }
+    }
+  </style>
+  <rect class="side" x="1" y="7" width="5" height="8" rx="1.5" />
+  <rect class="mid" x="8.5" y="3" width="5" height="16" rx="1.5" />
+  <rect class="side" x="16" y="7" width="5" height="8" rx="1.5" />
 </svg>

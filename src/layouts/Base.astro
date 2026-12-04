@@ -28,7 +28,7 @@ interface Props { title?: string; description?: string; section?: SectionId | nu
 const { title, description, section = null, sidebarLabel = title } = Astro.props;
 const s = t('zh');
 const base = import.meta.env.BASE_URL;
-const brandMark = `${base}favicon.svg?v=3`;
+const brandMark = `${base}favicon.svg?v=4`;
 const hasSidebar = Astro.slots.has('sidebar');
 // 页面可以明确说有没有目录：条件渲染的 slot 在 slots.has 里仍然算“有”，占位页会多留一栏空白
 const hasToc = Astro.props.toc ?? Astro.slots.has('toc');
@@ -73,7 +73,11 @@ const searchIndex = [
     <header class="header" style="view-transition-name: site-header">
       <div class="topbar">
         <a class="logo" href={base} aria-label="LLM Unpacked 首页">
-          <img class="mark" src={brandMark} width="29" height="29" alt="" />
+          <svg class="mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+            <rect x="1" y="7" width="5" height="8" rx="1.5" fill="var(--ink)" opacity="0.35" />
+            <rect x="8.5" y="3" width="5" height="16" rx="1.5" fill="var(--brand)" />
+            <rect x="16" y="7" width="5" height="8" rx="1.5" fill="var(--ink)" opacity="0.35" />
+          </svg>
           <span>LLM Unpacked</span>
         </a>
         <nav class="tabbar" aria-label="入口">
@@ -339,10 +343,12 @@ const searchIndex = [
     position: sticky;
     top: 0;
     z-index: 20;
-    /* 顶栏是整页最常重绘的一块。实测加 blur 后，页面上任何一帧重排都会拖慢整体（计算器换模型偶发 33ms）。
-       这里本来只是浅色底上的文字，不透明底 + 一条发丝线已经足够，不用毛玻璃。 */
-    background: var(--bg);
-    box-shadow: 0 1px 0 var(--hair), 0 6px 18px -16px rgba(12, 24, 20, 0.22);
+    /* 第一版的顶栏：半透明底 + 轻微模糊 + 一条细底线。
+       2026-12-03 曾为排查一帧 33ms 去掉 blur，后来对照旧代码同样偶发，证明是无头 Chrome 的抖动，所以恢复 */
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    border-bottom: 1px solid var(--line);
   }
   /* 全局入口与知识目录使用独立的布局。 */
   .topbar {
@@ -356,8 +362,8 @@ const searchIndex = [
   .skip-link { position: fixed; top: 0.55rem; left: 0.75rem; z-index: 50; background: var(--surface); color: var(--brand); padding: 0.5rem 0.75rem; transform: translateY(-150%); }
   .skip-link:focus { transform: none; }
   .side-scrim { display: none; }
-  .logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); font-weight: 700; font-family: var(--font-display); font-size: 1.08rem; letter-spacing: -0.035em; white-space: nowrap; }
-  .search-slot { justify-self: end; width: min(15.5rem, 100%); }
+  .logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--ink); font-weight: 700; font-size: 1rem; letter-spacing: -0.01em; white-space: nowrap; }
+  .search-slot { justify-self: end; width: min(22rem, 100%); }
   .tools { display: flex; align-items: center; gap: 0.25rem; }
   .tool {
     width: 36px; height: 36px; display: grid; place-items: center;
@@ -393,7 +399,7 @@ const searchIndex = [
   .sidebar {
     grid-area: 1 / 1; position: sticky; top: var(--header);
     height: calc(100dvh - var(--header)); display: flex; flex-direction: column;
-    border-inline-end: 1px solid var(--line); background: var(--bg);
+    border-inline-end: 1px solid var(--line); background: var(--side-bg);
   }
   .side-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding: var(--space-8) var(--side-padding) var(--space-2); }
   .side-head h2 { margin: 0; font-size: 0.77rem; font-weight: 650; color: var(--soft); }
@@ -411,6 +417,7 @@ const searchIndex = [
   :global(html[data-side='closed']) :global(body.has-sidebar) .shell { grid-template-columns: var(--closed-rail) minmax(0, 1fr); }
   :global(html[data-side='closed']) :global(body.has-sidebar.has-toc) .shell { grid-template-columns: var(--closed-rail) minmax(0, 1fr) var(--toc); }
   .content { min-width: 0; background-color: var(--bg); }
+  :global(body:not(.has-sidebar)) .content { background-image: var(--dots); background-size: 22px 22px; }
   .toc {
     position: sticky; top: var(--header); height: calc(100dvh - var(--header));
     overflow-y: auto; padding: clamp(2rem, 3.85vw, 3.5rem) 1.35rem 3rem 0.65rem;
@@ -485,7 +492,7 @@ const searchIndex = [
     .tabbar a { padding: 0 0.2rem; }
     .tab-line { inset-inline: 0; }
     .logo { font-size: 1rem; gap: var(--space-2); }
-    .mark { width: 25px; height: 25px; }
+    .mark { width: 20px; height: 20px; }
     .tool { width: 32px; height: 36px; }
     .search-slot { width: auto; }
     .footer { flex-direction: column; gap: var(--space-3); }

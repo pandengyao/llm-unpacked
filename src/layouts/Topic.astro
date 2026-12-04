@@ -59,10 +59,8 @@ const toc = headings.filter((h: any) => h.depth === 2);
   <main class="page narrow knowledge-article">
     <header class="page-head">
       <nav class="eyebrow" aria-label="知识路径"><a href={base + sec.href}>{sec.label}</a>{group && group.title !== title && <><span class="sep" aria-hidden="true">/</span><a href={base + sec.href + '#' + group.id}>{group.title}</a></>}</nav>
-      <div class="title-block">
-        {subtitle && <span class="meta-line">{subtitle}</span>}
-        <h1 set:html={rich(title)} />
-      </div>
+      <h1 set:html={rich(title)} />
+      {subtitle && <p class="full-name">{subtitle}</p>}
       <p class="lead" set:html={rich(question)} />
       {firstExperiment && <a class="experiment-jump" href={`#${experimentAnchor(firstExperiment)}`}>直接做实验 <span aria-hidden="true">↓</span></a>}
       {pre.length > 0 && (
@@ -205,14 +203,12 @@ const toc = headings.filter((h: any) => h.depth === 2);
   update();
 </script>
 <style>
-  .knowledge-article { min-height: 100%; --measure: 38rem; }
-  .knowledge-article .page-head { margin-bottom: clamp(1.3rem, 2.8vw, 2rem); }
-  /* 标题上方保留英文术语，方便读者与原文对照。 */
-  .title-block { margin-top: var(--space-3); }
-  .meta-line { display: inline-block; margin-bottom: 0.5rem; font-family: var(--font-ui); font-size: var(--t-small); color: var(--soft); }
+  .knowledge-article { min-height: 100%; --measure: 45rem; }
+  .knowledge-article .page-head { margin-bottom: 2.5rem; }
+  .full-name { margin: -0.4rem 0 0.75rem; font-size: 0.95rem; color: var(--soft); }
   /* 中文标题不收紧字距：负字距会让汉字笔画互相顶住。41px 档，和正文形成 2.4× 的落差 */
-  .knowledge-article .page-head h1 { max-width: none; font-family: var(--font-display); font-size: clamp(2.1rem, 3vw, 2.6rem); font-weight: 700; letter-spacing: 0; line-height: 1.2; text-wrap: balance; color: var(--ink); }
-  .knowledge-article .lead { max-width: var(--measure); font-family: var(--font-serif); font-size: var(--t-lead); line-height: 1.8; color: var(--text); }
+  .knowledge-article .page-head h1 { max-width: none; font-size: 2.1rem; font-weight: 700; letter-spacing: 0; line-height: 1.25; text-wrap: balance; color: var(--ink); }
+  .knowledge-article .lead { max-width: var(--measure); font-family: var(--font-serif); font-size: 1.12rem; line-height: 1.85; color: var(--text); }
   .page :global(.prose > .code-frame) { margin-block: var(--space-6) var(--space-8); }
   .page :global(.prose > .katex-display) { margin-block: var(--space-4) var(--space-6); }
   .page :global(.prose) { max-width: none; }
@@ -247,9 +243,9 @@ const toc = headings.filter((h: any) => h.depth === 2);
   .eyebrow .sep { color: var(--faint); margin: 0 0.1rem; }
   /* 本质句是全页最要紧的一句：宋体、20px、更大的左留白，像书里的题记。
      不用底色、不用圆角，只用一条墨绿竖线，和图的卡片区分开。 */
-  .essence { max-width: var(--measure); margin: 0.4rem 0 clamp(1.6rem, 3vw, 2.5rem); padding: 0.15rem 0 0.15rem 1.15rem; border-left: 3px solid var(--brand); }
-  .e-label { margin: 0 0 0.5rem; font-family: var(--font-code); font-size: var(--t-micro); font-weight: 500; color: var(--brand); letter-spacing: 0.16em; }
-  .e-text { margin: 0; font-family: var(--font-serif); font-size: 1.28rem; line-height: 1.82; color: var(--ink); text-wrap: pretty; }
+  .essence { max-width: var(--measure); margin: 0 0 2.5rem; padding: 0.15rem 0 0.15rem 1.1rem; border-left: 2px solid var(--brand); }
+  .e-label { margin: 0 0 0.35rem; font-size: 0.75rem; font-weight: 650; color: var(--ink); letter-spacing: 0.04em; }
+  .e-text { margin: 0; font-family: var(--font-serif); font-size: 1.08rem; line-height: 1.85; color: var(--ink); text-wrap: pretty; }
   .e-text.soft { font-size: 0.98rem; color: var(--text); }
   .e-src { margin: 0.4rem 0 0; font-size: 0.76rem; color: var(--soft); }
   .e-view { margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px dashed var(--line); }

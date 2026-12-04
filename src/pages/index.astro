@@ -1,224 +1,106 @@
 ---
+// 首页：沿用第一版（2026-11-28 首次上线）的结构。开门就是结构图卡片，标题和导语在卡里；
+// 下面是“大家最常卡住的问题”，再下面是模型结构、工程实现两面图鉴墙。
+// 后来加的问答图鉴、学习路径、实验入口都还在各自的页面里，从顶栏和搜索都能到，首页不再重复列出。
 import Base from '../layouts/Base.astro';
 import ModelDiagram from '../components/home/ModelDiagram.svelte';
 import Catalog from '../components/home/Catalog.astro';
 import Icon from '../components/common/Icon.astro';
 import { getCollection } from 'astro:content';
-import { parts } from '../data/parts';
-import QuestionList from '../components/questions/QuestionList.astro';
-import { questionCount, questionGroups } from '../data/questions';
+import { parts, partById } from '../data/parts';
 import { models } from '../data/models';
 import { sections } from '../data/nav';
 import { rich } from '../lib/rich';
-import { experiments, experimentAnchor, starterExperiments } from '../data/experiments';
 
 const base = import.meta.env.BASE_URL;
 const topics = await getCollection('topics', (e: any) => e.id.startsWith('zh/'));
 const ready = topics.map((e: any) => e.id.replace(/^zh\//, ''));
 const structure = sections.find((s) => s.id === 'structure')!;
 const systems = sections.find((s) => s.id === 'systems')!;
-const entryIcon = { structure: 'Layers', systems: 'Cpu', models: 'Boxes' };
-const entryNote = {
-  structure: '从分词、位置编码到注意力和输出层。',
-  models: '对照 DeepSeek、Qwen、Kimi 等模型的真实配置。',
-  systems: '从 KV cache、调度到算子、解码与量化。',
-};
 
+// 读者最常卡住的问题（来自知乎、B 站、YouTube 的调研，见 docs/PLAN.md 2.1 节）
+const asked = [
+  { q: '注意力分数为什么要除以 √d？', id: 'attention-scaling' },
+  { q: 'KV cache 只缓存 K 和 V，为什么不缓存 Q？', id: 'kv-cache' },
+  { q: '把训练好的 Qwen3-0.6B 的 8 组 K、V 两两合并成 4 组、不再训练，模型会坏到什么程度？为什么不能直接取平均、不补训练？', id: 'gqa' },
+  { q: 'DeepSeek-V3 读 128K 只缓存 8.6 GiB。换成 128 个头、每头 K、V 各 128 维的普通多头注意力，要 488 GiB（BF16、一条序列、只算 KV）。MLA 存的是什么？', id: 'mla' },
+  { q: '同一对 q、k，放在第 5、2 位和放在第 9、6 位，转完以后点积为什么一样？', id: 'rope' },
+  { q: '论文的一组注意力测试（前向 + 反向）里，FlashAttention 多算了 13%，用时却不到原来的五分之一。时间省在哪？', id: 'flash-attention' },
+  { q: '开了投机解码，小模型猜错的词会混进输出吗？', id: 'speculative-decoding' },
+  { q: '为什么模型不按字切，也不按词切？', id: 'tokenizer' },
+];
 const toGroups = (sec: typeof structure) => sec.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ id: i.id })) }));
 ---
 <Base>
   <main class="home">
-    <header class="hero">
-      <div class="hero-title">
-        <h1 id="site-title">LLM Unpacked</h1>
-        <p>大语言模型图解手册</p>
-      </div>
-      <div class="hero-intro">
-        <p>沿着一个 token 的数据流拆开 Transformer，看看每个组件为什么这样设计。</p>
-        <a class="hero-action" href={base + 'labs/next-token/'}><Icon name="Play" size={15} />做一次生成实验</a>
-      </div>
-    </header>
-
-    <section class="figure-wrap" id="transformer" aria-labelledby="diagram-title">
+    <section class="figure-wrap" id="transformer" aria-labelledby="site-title">
       <ModelDiagram client:load parts={parts} models={models} base={base} ready={ready} />
     </section>
 
-    <nav class="entry-nav" aria-label="探索知识图鉴">
-      {sections.map((s) => (
-        <a class="entry" href={`${base}${s.href}`}>
-          <span class="entry-icon"><Icon name={entryIcon[s.id]} size={20} /></span>
-          <strong>{s.label}</strong>
-          <span class="entry-note">{entryNote[s.id]}</span>
-          <span class="entry-go" aria-hidden="true"><Icon name="ChevronRight" size={17} /></span>
-        </a>
-      ))}
-    </nav>
-
-    <section class="hands-on" id="hands-on" tabindex="-1" aria-labelledby="hands-on-title">
-      <header class="hands-on-head">
-        <h2 id="hands-on-title">图上说不清的，动动手</h2>
-        <a class="lab-entry" href={base + 'labs/'}>打开实验 <Icon name="ChevronRight" size={16} /></a>
-      </header>
-      <ul class="experiment-list">
-        {starterExperiments.map(({ id, label }) => {
-          const experiment = experiments[id];
+    <section class="asked" id="question-atlas" aria-labelledby="asked-title">
+      <div class="sec-head">
+        <h2 id="asked-title">大家最常卡住的问题</h2>
+        <p>从这几个问题开始。</p>
+        <a class="more" href={`${base}questions/`}>全部问题<Icon name="ArrowRight" size={14} /></a>
+      </div>
+      <ol class="q-list">
+        {asked.map((a) => {
+          const ok = ready.includes(a.id);
           return (
-            <li><a href={`${base}${experiment.topic}/#${experimentAnchor(id)}`}>
-              <span class="experiment-topic">{label}</span>
-              <strong set:html={rich(experiment.title)} />
-              <span class="experiment-action" set:html={rich(experiment.action)} />
-              <span class="q-link" aria-hidden="true"><Icon name="ChevronRight" size={16} /></span>
-            </a></li>
+            <li>
+              <a href={`${base}${a.id}/`} class:list={{ soon: !ok }}>
+                <span class="q-text" set:html={rich(a.q)} />
+                <span class="q-part">
+                  <span set:html={rich(partById[a.id].name)} />
+                  {ok ? <span class="q-go">读这一页<Icon name="ArrowRight" size={13} /></span> : <span class="q-soon">看简短回答<Icon name="ArrowRight" size={13} /></span>}
+                </span>
+              </a>
+            </li>
           );
         })}
-      </ul>
+      </ol>
     </section>
 
-    <nav class="study-links" aria-label="学习与对照">
-      <a href={`${base}paths/`}><strong>按学习路径探索</strong><span>串起模型原理、实验和推理系统</span></a>
-      <a href={`${base}compare/`}><strong>并排比较模型</strong><span>按相同条件核算 KV cache 和权重开销</span></a>
-    </nav>
-
-    <section class="asked" id="question-atlas" aria-labelledby="asked-title">
-      <header class="asked-head">
-        <h2 id="asked-title">问答图鉴</h2>
-        <a href={`${base}questions/`}>查看全部 {questionCount} 问</a>
-      </header>
-      <div class="question-groups">
-        {questionGroups.map((group) => (
-          <section aria-labelledby={`questions-${group.id}`}>
-            <h3 id={`questions-${group.id}`}><a href={`${base}questions/#${group.id}`}>{group.title}</a></h3>
-            <QuestionList items={group.items.filter((item) => item.featured)} compact />
-          </section>
-        ))}
-      </div>
-    </section>
-
-    <section class="catalogue" aria-labelledby="catalogue-title">
-      <h2 id="catalogue-title">知识图鉴</h2>
-      {[structure, systems].map((sec) => (
-        <section class="wall" aria-labelledby={`wall-${sec.id}`}>
-          <header class="sec-head">
-            <h3 id={`wall-${sec.id}`}>{sec.label}</h3>
-            <a class="more" href={`${base}${sec.href}`}>打开总览<Icon name="ChevronRight" size={16} /></a>
-            <p>{sec.tagline}</p>
-          </header>
-          <nav class="group-links" aria-label={`${sec.label}分组`}>
-            {sec.groups.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
-          </nav>
-          <details class="catalogue-fold" data-instant>
-            <summary><span class="open-label">展开</span><span class="close-label">收起</span>全部{sec.label}组件</summary>
-            <Catalog groups={toGroups(sec)} ready={ready} headingLevel="h4" />
-          </details>
-        </section>
-      ))}
-    </section>
+    {[structure, systems].map((sec) => (
+      <section class="wall" id={`wall-${sec.id}`} aria-labelledby={`wall-${sec.id}-title`}>
+        <div class="sec-head">
+          <h2 id={`wall-${sec.id}-title`}>{sec.label}</h2>
+          <p>{sec.tagline}</p>
+          <a class="more" href={`${base}${sec.href}`}>{sec.label}总览<Icon name="ArrowRight" size={14} /></a>
+        </div>
+        <Catalog groups={toGroups(sec)} ready={ready} />
+      </section>
+    ))}
   </main>
 </Base>
-<script>
-  // 直接访问或点击旧的分组锚点时，先露出图鉴，再定位到该组。
-  function revealCatalogTarget(hash: string) {
-    let id: string;
-    try { id = decodeURIComponent(hash.slice(1)); } catch { return; }
-    const target = document.getElementById(id);
-    if (!(target instanceof HTMLElement)) return;
-    const panel = target.closest<HTMLDetailsElement>('.catalogue-fold:not([open])');
-    if (!panel) return;
-    panel.open = true;
-    target.scrollIntoView();
-  }
-  document.querySelectorAll<HTMLAnchorElement>('.catalogue .group-links a').forEach((link) => {
-    link.addEventListener('click', () => revealCatalogTarget(link.hash));
-  });
-  addEventListener('hashchange', () => revealCatalogTarget(location.hash));
-  revealCatalogTarget(location.hash);
-</script>
 <style>
-  .home { width: 100%; max-width: var(--max-home); margin: 0 auto; padding: 0 var(--gutter) 6rem; }
-  .hero {
-    display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: end;
-    gap: var(--space-6) clamp(2rem, 4vw, 4.5rem);
-    padding-block: clamp(1.75rem, 4.2vw, 3.75rem) clamp(1.25rem, 3vw, 2.4rem);
-  }
-  .hero h1 {
-    margin: 0; color: var(--ink); font: 700 clamp(2.35rem, 5.25vw, 5.05rem)/1.02 var(--font-display);
-    letter-spacing: -0.045em;
-  }
-  .hero-title p { margin: .65rem 0 0; color: var(--soft); font: 500 var(--t-ui)/1.5 var(--font-ui); letter-spacing: .08em; }
-  .hero-intro p { max-width: 24rem; margin: 0 0 .9rem; font: var(--t-lead)/1.75 var(--font-serif); color: var(--text); text-wrap: pretty; }
-  .hero-action {
-    display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: .4rem .85rem;
-    border: 1px solid transparent; border-radius: var(--r-sm); background: var(--brand); color: var(--surface);
-    font-size: var(--t-ui); font-weight: 650;
-  }
-  .hero-action:hover { background: var(--ink); }
-  .hero-action:active { background: var(--text); }
+  .home { max-width: 82rem; margin: 0 auto; padding: 0 2.5rem 6rem; }
 
-  .entry-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-6); }
-  .entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--surface);
-    transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-  .entry:hover { border-color: var(--brand-line); background: var(--surface); box-shadow: var(--shadow-sm); }
-  .entry-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 2.55rem; aspect-ratio: 1; color: var(--brand); background: var(--brand-wash); border-radius: 9px; }
-  .entry strong { font-size: 0.97rem; color: var(--ink); }
-  .entry-note { grid-column: 2; font-size: 0.82rem; color: var(--soft); }
-  .entry-go { grid-column: 3; grid-row: 1 / 3; color: var(--brand); transition: transform var(--dur-1) var(--ease-out); }
-  .entry:hover .entry-go { transform: translateX(2px); }
-  .catalogue > h2, .hands-on-head h2, .asked-head h2 { margin: 0 0 var(--space-6); font-family: var(--font-display); font-size: clamp(1.55rem, 2.1vw, 1.95rem); font-weight: 660; letter-spacing: -0.02em; line-height: 1.22; color: var(--ink); }
-  .hands-on-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .4rem 1rem; margin-bottom: var(--space-6); }
-  .hands-on-head h2 { margin: 0; }
-  .lab-entry { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; color: var(--brand); font-weight: 650; font-size: var(--t-ui); }
-  .hands-on, .asked, .catalogue { margin-top: clamp(3rem, 5vw, 4.75rem); }
-  .experiment-list { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: 0; }
-  .experiment-list a { position: relative; display: flex; flex-direction: column; gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-6) var(--space-3) 0; border-top: 2px solid var(--brand-line); }
-  .experiment-list strong { font-size: 1rem; color: var(--ink); line-height: 1.5; }
-  .experiment-list a:is(:hover, :focus-visible) :is(strong, .q-link) { color: var(--brand); }
-  .experiment-topic { color: var(--brand); font-size: 0.82rem; }
-  .experiment-action { color: var(--soft); font-size: 0.86rem; line-height: 1.65; }
-  .study-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-6); }
-  .study-links a { border: 1px solid var(--hair); border-radius: var(--r-md); padding: 0.85rem 1rem; background: var(--surface); transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-  .study-links a:hover { border-color: var(--brand-line); box-shadow: var(--shadow-sm); }
-  .study-links a { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
-  .study-links strong { color: var(--brand); font-size: 0.94rem; }
-  .study-links span { color: var(--soft); font-size: 0.86rem; }
-  @media (max-width: 35rem) { .study-links { grid-template-columns: 1fr; } }
-  .asked-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
-  .asked-head a { color: var(--brand); font-size: 0.9rem; font-weight: 600; }
-  .question-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-4); align-items: start; }
-  .question-groups h3 { margin: 0 0 var(--space-2); font-size: 0.94rem; }
-  .question-groups h3 a { color: var(--brand); }
-  :is(.asked-head, .question-groups h3) a:hover { text-decoration: underline; text-underline-offset: 0.24em; }
-  .q-link { position: absolute; right: 0; top: 1.45rem; display: flex; color: var(--soft); }
+  .figure-wrap { margin-top: 2.5rem; }
 
-  .wall { padding-block: var(--space-4); border-top: 1px solid var(--rule); }
-  .sec-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
-  .sec-head h3 { margin: 0; font-size: 1.2rem; }
-  .sec-head p { grid-column: 1 / -1; margin: 0; font-size: 0.91rem; color: var(--soft); }
-  .more { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.88rem; color: var(--brand); font-weight: 600; white-space: nowrap; }
+  .sec-head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 1.5rem; }
+  .sec-head h2 { font-size: 1.45rem; margin: 0; font-weight: 650; }
+  .sec-head p { margin: 0; font-size: 0.92rem; color: var(--soft); }
+  .more { margin-left: auto; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.86rem; color: var(--brand); font-weight: 550; white-space: nowrap; }
   .more:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-  .catalogue-fold { margin-top: var(--space-3); }
-  .catalogue-fold summary { width: fit-content; padding-block: var(--space-2); font-size: 0.88rem; color: var(--soft); cursor: pointer; }
-  .catalogue-fold summary:hover { color: var(--brand); }
-  .catalogue-fold[open] summary { margin-bottom: var(--space-4); }
-  .catalogue-fold:not([open]) .close-label, .catalogue-fold[open] .open-label { display: none; }
 
-  @media (max-width: 64rem) {
-    .hero { grid-template-columns: 1fr; gap: var(--space-4); }
-    .hero-intro p { max-width: 32rem; }
-  }
-  @media (max-width: 56rem) { .question-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .asked { margin-top: 5rem; }
+  .q-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 2.75rem; }
+  .q-list a { display: flex; flex-direction: column; gap: 0.55rem; height: 100%; padding: 1.05rem 0 1.1rem; border-top: 1px solid var(--line); }
+  .q-list a:hover .q-text { color: var(--brand); }
+  .q-text { font-family: var(--font-serif); font-size: 1.08rem; color: var(--ink); line-height: 1.7; transition: color var(--dur-1) var(--ease-out); text-wrap: pretty; max-width: 34em; }
+  .q-part { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.8rem; color: var(--soft); }
+  .q-go { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--brand); font-weight: 550; }
+  .q-soon { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--soft); }
+
+  .wall { margin-top: 5rem; }
+
   @media (max-width: 48rem) {
-    .entry { padding: var(--space-3); grid-template-columns: minmax(0, 1fr) auto; }
-    .entry-icon { display: none; }
-    .entry-note { grid-column: 1; }
-    .entry-go { grid-column: 2; }
-  }
-  @media (max-width: 35rem) {
-    .entry-nav, .question-groups, .experiment-list { grid-template-columns: minmax(0, 1fr); }
-    .experiment-list { gap: var(--space-2); }
-    .entry { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .entry-icon { display: grid; }
-    .entry-note { grid-column: 2; }
-    .entry-go { grid-column: 3; }
-    .entry + .entry { border-left: 0; border-top: 1px solid var(--line); }
+    .home { padding: 0 var(--gutter) 5rem; }
+    .figure-wrap { margin-top: 1.5rem; }
+    .q-list { grid-template-columns: minmax(0, 1fr); }
+    .sec-head { flex-wrap: wrap; gap: 0.35rem 1rem; }
+    .sec-head p { flex-basis: 100%; order: 3; }
+    .asked, .wall { margin-top: 3.5rem; }
   }
 </style>

@@ -3,7 +3,7 @@
 import Base from '../../layouts/Base.astro';
 import Sidebar from '../common/Sidebar.astro';
 import StructureMap from './StructureMap.astro';
-import KnowledgeIndex from './KnowledgeIndex.astro';
+import Catalog from '../home/Catalog.astro';
 import Thumb from '../home/Thumb.astro';
 import Icon from '../common/Icon.astro';
 import { getCollection } from 'astro:content';
@@ -58,7 +58,7 @@ const pipeline = [
     {section === 'structure' ? <StructureMap /> : <nav class="overview-jumps" aria-label={sec.label + '分组'}>
       {sec.groups.map((group) => <a href={'#' + group.id}>{group.title}</a>)}
     </nav>}
-    <KnowledgeIndex groups={sec.groups} ready={ready} />
+    <Catalog groups={sec.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ id: i.id })) }))} ready={ready} cols={4} headingLevel="h2" />
   </main>
 </Base>
 <style>
