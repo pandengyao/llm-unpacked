@@ -51,7 +51,7 @@
   --c-obj-2: #c98f00;
   --c-obj-3: #d6408c;
   --c-obj-4: #6da312;
-  --c-obj-1-ink: #0a7aa8;
+  --c-obj-1-ink: #086f99;  /* 原 #0a7aa8 在 9% 天蓝淡底上只有 4.37:1，调深到 5.09:1 */
   --c-obj-2-ink: #8a6400;
   --c-obj-3-ink: #b0246b;
   --c-obj-4-ink: #4b7a0c;
@@ -174,6 +174,16 @@
   --grid-line: #232428;
   --dots: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0);
 }
+
+/* 浏览器自带的表面也属于这套设计：选中色、光标、滚动条、下划线偏移。都用第一版的青绿和中性灰。
+   这些是“这页是被人做过、不是拼出来”的廉价信号。 */
+::selection { background: color-mix(in srgb, var(--brand) 22%, transparent); color: inherit; }
+html { caret-color: var(--brand); scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent; scrollbar-width: thin; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 38%, transparent); background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
 
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header) + 1.5rem); }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

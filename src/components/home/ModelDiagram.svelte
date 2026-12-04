@@ -447,7 +447,9 @@
   .head { margin: 0 0 0.5rem; }
   .head h1 { font-size: 2rem; line-height: 1.3; letter-spacing: 0; margin: 0 0 0.7rem; font-weight: 650; color: var(--ink); }
   .lede { margin: 0; font-family: var(--font-serif); font-size: 1.05rem; line-height: 1.9; color: var(--text); text-wrap: pretty; }
-  .models { position: relative; z-index: 2; margin-top: 1rem; padding: 0.85rem 1rem; border-radius: var(--r-md); background: var(--wash); }
+  /* 选择器是这张卡片里的一行工具栏，不再套一层圆角灰卡片：只用一条上边线和留白分开。
+     第一版这里本来是浅灰底；卡片里已经有一张图，再套一张卡片就是卡片套卡片 */
+  .models { position: relative; z-index: 2; margin-top: 0.75rem; padding: 0.9rem 0 0; border-top: 1px solid var(--line); }
   .pan-nav { display: none; }
   .canvas { margin: 0 -0.5rem; }
   .canvas:focus-visible { outline-offset: -3px; }

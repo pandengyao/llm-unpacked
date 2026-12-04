@@ -74,7 +74,7 @@ const stops = [
 ];
 ---
 
-<figure class="figure tk">
+<figure class="figure tkf">
   <div class="figure-body">
     {label && <p class="fig-label">{label}</p>}
     <div class="tk-stage">
@@ -250,8 +250,10 @@ const stops = [
 </figure>
 
 <style>
-  .tk .fig-label { margin: 0 0 0.9rem; font-size: var(--t-micro); font-weight: 600; color: var(--text); letter-spacing: 0.04em; }
-  .tk-stage { border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--diagram-bg); padding: 1.15rem 1.2rem; }
+  .tkf .fig-label { margin: 0 0 0.9rem; font-size: var(--t-micro); font-weight: 600; color: var(--text); letter-spacing: 0.04em; }
+  /* 图在 figure 卡片里，不再套一层带边框的圆角卡片：只用浅底和留白把图区和标签分开 */
+  .tk-stage { margin: 0 calc(-1 * var(--figure-pad)); padding: 1.15rem var(--figure-pad); border-block: 1px solid var(--hair); background: var(--diagram-bg); }
+  .tkf .figure-body > .tk-stage:last-child { margin-bottom: calc(-1 * var(--figure-pad)); border-bottom: 0; }
   .tk-stage :where(p, ul, ol, table) { margin: 0; }
 
   /* token 方块 */
@@ -261,7 +263,7 @@ const stops = [
     background: var(--surface); color: var(--fig-ink); font-size: 0.92rem; line-height: 1.25; white-space: pre;
   }
   .tk .tx { font-family: var(--font-ui); }
-  .tk .id { margin-top: 1px; font-family: var(--font-code); font-size: 0.62rem; color: var(--soft); }
+  .tk .id { margin-top: 1px; font-family: var(--font-code); font-size: 0.69rem; color: var(--text); }
   .tk.alt { background: color-mix(in srgb, var(--c-obj-1) 7%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-1) 34%, var(--fig-line)); }
   .tk.sm { font-size: 0.78rem; padding: 0.14rem 0.34rem; min-width: 1.5rem; }
   .tk.xs { font-size: 0.72rem; padding: 0.1rem 0.3rem; min-width: 1.3rem; }
@@ -321,7 +323,7 @@ const stops = [
   /* 图 6 预切分 */
   .chunks { display: flex; flex-wrap: wrap; gap: 0.35rem; }
   .chunk { padding: 0.26rem 0.5rem; border: 1px solid var(--fig-line); border-radius: 6px; font-size: 0.86rem; color: var(--fig-ink); white-space: pre; }
-  .chunk em { margin-left: 0.35rem; font-style: normal; font-size: 0.66rem; color: var(--soft); }
+  .chunk em { margin-left: 0.35rem; font-style: normal; font-size: 0.72rem; color: var(--text); }
   .chunk.a0 { background: color-mix(in srgb, var(--c-obj-1) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-1) 32%, var(--fig-line)); }
   .chunk.a1 { background: color-mix(in srgb, var(--c-obj-2) 12%, var(--surface)); border-color: color-mix(in srgb, var(--c-obj-2) 32%, var(--fig-line)); }
   .merged { list-style: none; padding: 0; display: grid; gap: 0.34rem; }

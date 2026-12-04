@@ -185,11 +185,12 @@
 </section>
 
 <style>
-  section { background:var(--surface); min-width:0; color:var(--ink); font:.9rem/1.5 var(--font-ui);
+  /* 内边距：原来定义在 widgets/bpe/bpe.css（12-03 删掉了），之后输入框和读数区都贴着卡片左右边 */
+  section { --tk-pad: clamp(1rem, 2.7vw, 2rem); background:var(--surface); min-width:0; color:var(--ink); font:.9rem/1.5 var(--font-ui);
     border:1px solid var(--line); border-radius:var(--r-lg); overflow:hidden; position:relative; }
   form,.presets,.readout { padding-inline:var(--tk-pad); }
   form { padding-top:var(--tk-pad); }
-  label,.legend,small,dt { font:.77rem/1.5 var(--font-ui); color:var(--soft); }
+  label,.legend,small,dt { font:.8125rem/1.5 var(--font-ui); color:var(--text); }
   .form-meta { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; margin-bottom:.38rem; }
   label { flex:none; }
   .input-row { display:flex; gap:.5rem; align-items:center; border-bottom:1px solid var(--rule); padding-bottom:.6rem; }
@@ -205,7 +206,7 @@
   .presets button::before { content:''; position:absolute; inset:7px 0; border-radius:5rem; z-index:-1; }
   .presets button[aria-pressed=true] { color:var(--brand); }
   .presets button[aria-pressed=true]::before { background:var(--brand-wash); }
-  .readout { background:var(--diagram-bg); border-top:1px solid var(--line); padding-block:clamp(1rem,2.4vw,1.7rem) .25rem; }
+  .readout { background:var(--diagram-bg); border-top:1px solid var(--line); padding-block:clamp(1rem,2.4vw,1.7rem) clamp(.9rem,2vw,1.4rem); }
   .result-heading,.legend { display:flex; align-items:baseline; justify-content:space-between; gap:.5rem; }
   h2 { margin:0; font:500 clamp(.86rem,1.5vw,1.05rem)/1.4 var(--font-ui); }
   h2 strong { font:600 clamp(1.7rem,3vw,2.4rem)/1 var(--font-display); font-variant-numeric:tabular-nums; }
