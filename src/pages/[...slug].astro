@@ -2,7 +2,7 @@
 // 组件页。已经写好的组件从 MDX 渲染；还没写的组件生成一个占位页，说明这一页要回答什么、谁在用它。
 import { getCollection, render } from 'astro:content';
 import Topic from '../layouts/Topic.astro';
-import EncodingComparison from '../components/widgets/tokenizer/EncodingComparison.svelte';
+import TkFigure from '../components/common/TkFigure.astro';
 import { parts } from '../data/parts';
 
 export async function getStaticPaths() {
@@ -27,8 +27,7 @@ const leadFigure = partId === 'tokenizer' && entry
         <h2 id={leadFigure.slug}>{leadFigure.text}</h2>
         <a class="heading-link" href={`#${leadFigure.slug}`} aria-label={`定位到“${leadFigure.text}”`}>#</a>
       </div>
-      <EncodingComparison input="世界" showBytes interactive client:load />
-      <a class="experiment-link" href="#用自己的句子试试">试试自己的句子 <span aria-hidden="true">↓</span></a>
+      <TkFigure id="fig1" label="图 1　Qwen3 的 token 与编号" />
     </section>
   )}
   {Content && <Content />}
@@ -39,6 +38,5 @@ const leadFigure = partId === 'tokenizer' && entry
   .lead-figure-head { display: flex; align-items: baseline; gap: .35rem; margin-bottom: .65rem; }
   .lead-figure-head h2 { margin: 0; font-size: var(--t-title); }
   .lead-figure-head .heading-link { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; margin: 0; }
-  .experiment-link { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; color: var(--brand); font: 550 .88rem var(--font-ui); }
-  .experiment-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .lead-figure > :global(figure) { margin-block: 0; }
 </style>

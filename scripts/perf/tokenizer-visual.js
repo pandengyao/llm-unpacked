@@ -1,94 +1,122 @@
 async () => {
-  const one = selector => document.querySelector(selector);
+  const find = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const fail = [];
-  const check = (ok, message) => { if (!ok) fail.push(message); };
-  async function ready(selector) {
-    const el = one(selector);
-    el.scrollIntoView({ block: 'center', behavior: 'instant' });
-    for (let i = 0; i < 50 && el.closest('astro-island')?.hasAttribute('ssr'); i++) await wait(50);
-    check(!el.closest('astro-island')?.hasAttribute('ssr'), '没有水合：' + selector);
-    return el;
-  }
+  function check(ok, message) { if (!ok) fail.push(message); }
   async function click(selector, index = 0) {
-    all(selector)[index].click();
-    await wait(45);
+    const element = all(selector)[index];
+    element.scrollIntoView({ block:'center', inline:'nearest', behavior:'instant' });
+    await wait(100);
+    element.click();
+    await wait(80);
   }
-  function reveal(selector) {
-    const element = one(selector);
-    element.closest('details').open = true;
+  // These controls are reachable directly from the outline, before any scrolling.
+  const guessButton = find('section[aria-label="预测罕见字的切分"] button');
+  check(!guessButton.closest('astro-island').hasAttribute('ssr') && !guessButton.disabled,
+    '从目录跳转前，罕见字测验应已就绪');
+  for (const selector of ['figure.routes','details.compare','#bpe-advanced']) {
+    check(!find(selector).closest('astro-island').hasAttribute('ssr'), '展开前应已就绪：' + selector);
   }
-  const ids = () => all('.token-result code').map(node => Number(node.textContent)).join(',');
-  const lead = '.lead-figure .encoding-comparison';
-  check(all(lead+' .encoding-count b').map(el => el.textContent).join('/') === '4/3/1', '「世界」首图数据有误');
-  check(one(lead)?.textContent.includes('28428'), '首图缺少真实 ID');
-  await ready(lead);
-  for (const [index, expected] of [[1,'8/5/2'],[2,'2/2/1'],[0,'4/3/1']]) {
-    await click(lead+' .samples button', index);
-    check(all(lead+' .encoding-count b').map(el => el.textContent).join('/')===expected, '首屏样本未更新：'+expected);
-    check(all(lead+' .samples button')[index].getAttribute('aria-pressed')==='true', '首屏样本选中状态');
-  }
-
-  const probability = await ready('#unigram-whole');
-  check(one('.unigram .winner code').textContent==='a | bc', 'Unigram 默认路径不对');
-  probability.value = '0.034';
-  probability.dispatchEvent(new Event('input', {bubbles:true}));
-  await wait(60);
-  check(one('.unigram .winner code').textContent==='abc', 'Unigram 概率上调后未切换最优路径');
-  check(all('.unigram .lattice > path.best').length===1, '已选中一块，但图中仍有多条高亮路径');
-  probability.value = '0.033';
-  probability.dispatchEvent(new Event('input', {bubbles:true}));
-  await wait(60);
-  check(one('.unigram .winner code').textContent==='a | bc', 'Unigram 概率调低后未恢复两块');
-
-  await ready('.toy-bpe');
-  for (const [index, total] of [43, 36, 29, 23, 17].entries()) {
-    check(one('.toy-bpe .line-label strong').textContent === String(total), '第 '+index+' 步片段数有误');
-    if (index < 4) await click('.toy-bpe .controls button', 1);
-  }
-  check(one('.toy-bpe .track-row:last-of-type .track').getAttribute('aria-label')==='low、e、s、t', '测试词切分错误');
-  const seam = one('.toy-bpe .seam');
-  check(seam && (getComputedStyle(seam).display==='none')===matchMedia('(prefers-reduced-motion: reduce)').matches, '演示需遵循减少动态效果');
-  await click('.toy-bpe .controls button', 1);
-  check(one('.toy-bpe .toy-toolbar strong').textContent.includes('4 / 4'), '末步仍可前进');
-  await click('.toy-bpe .controls button');
-  check(one('.toy-bpe .line-label strong').textContent==='23', '上一步没有恢复语料');
-
-  await ready('#tokenizer-workbench');
-  check(ids()==='26288,102064,104949', '默认 Qwen3 短词回归：'+ids());
-  await click('.presets button', 5);
-  check(all('.threads path').length===2, '罕见字应连到两个 token');
-  await click('.token-result button', 1);
-  check(one('.byte-ruler .active').textContent==='98', '未显示罕见字最后一个字节');
-
-  await click('.presets button', 3);
-  check(all('.token-result .cut').length===4, '预切分边界回归');
-  reveal('#bpe-studio');
-  await ready('#bpe-studio');
-  await click('#bpe-studio [aria-label="下一步"]');
-  check(one('#bpe-studio .operation strong').textContent==='刚刚合并', '真实 Qwen3 回放没有前进');
-  await click('#bpe-studio [aria-label="上一步"]');
-  check(one('#bpe-studio .operation strong').textContent==='刚刚拆开', '真实 Qwen3 回放不能后退');
-  await click('#bpe-studio .ends button', 1);
-  check(all('#bpe-studio .pieces button').length===all('.token-result button').length, '真实回放的终态与工作台不一致');
-  reveal('figure .comparison');
-  check(all('figure .comparison .difference').length>0, '缺少 WordPiece 差异边界');
-
-  const input = one('#tokenizer-input');
-  input.value = 'small tokenizer test 2026';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const context = 'figure[aria-label^="比较同一组"]';
+  const lookup = 'figure[aria-label^="从 token"]';
+  const input = find('#tokenizer-input');
+  const ids = () => all('.token-result code').map(e => Number(e.textContent)).join(',');
+  const edit = text => { input.value = text; input.dispatchEvent(new Event('input',{ bubbles:true })); };
+  await click(context+' .switch button', 1);
+  await click(context+' .row', 2);
+  check(ids()==='104949,104949' && find(lookup+' .matrix').children.length===1, '重复 ID 应共用一个词表行');
+  check(find(lookup+' .position[aria-pressed=true]').textContent.includes('2'), '应追踪末尾的模型');
+  await click(lookup+' .position');
+  check(find(lookup+' .mask svg').getAttribute('aria-label').includes('1 至 1'), '换位置应改变因果遮罩');
+  await click(lookup+' .vector button',7);
+  check(find(lookup+' output').textContent.includes('0.07275'), '没有显示模型权重的第 7 维');
+  edit('尚未提交的编辑');
+  await click(context+' .row', 2);
+  check(input.value==='模型模型', '重选当前上下文应恢复输入');
+  edit('自定义请求 in flight');
   input.form.requestSubmit();
-  for (let i = 0; i < 60 && !one('.original').textContent.includes('small'); i++) await wait(75);
-  check(one('.original').textContent.includes('small'), '自由输入未完成：' + one('.feedback').textContent);
-  check(one('figure .comparison').textContent.includes('small'), '对照未跟随输入');
+  find(context+' .row:last-child').click();
+  await wait(1200);
+  check(input.value==='模型模型' && ids()==='104949,104949', '迟到的 Worker 响应覆盖了上下文选择');
 
-  await ready('.predict');
-  await click('.predict .options button', 1);
-  check(one('.predict .explain')?.textContent.includes('猜对了'), '预测题未正确揭晓');
+  await click('.presets button',0);
+  const studio = '#bpe-studio';
+  check(find(studio+' .child').textContent==='E8 AF', '初始特写应预告 E8 + AF');
+  await click(studio+' [aria-label="下一步"]');
+  check(find(studio+' .operation strong').textContent==='刚刚合并' && all(studio+' .pieces button').length===14,'前进后的合并与段数');
+  const ghost = find(studio+' .ghost');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  check(ghost && (getComputedStyle(ghost).display==='none')===reduce, '合并动效应遵循系统减弱动态偏好');
+  await click(studio+' [aria-label="上一步"]');
+  check(find(studio+' .operation strong').textContent==='刚刚拆开' && all(studio+' .pieces button').length===15,'撤销应恢复同一对字节');
+  await click(studio+' .ends button',1);
+  const pieces = all(studio+' .pieces button');
+  check(pieces.map(b => b.textContent).join('|')==='大|语言|模型','最终回放与首屏输出不一致');
+  check(pieces.every((b,i) => b.style.getPropertyValue('--tone')===all('.token-result button')[i].style.getPropertyValue('--tone')),'最终 token 在两处的指代颜色应一致');
+  await click(studio+' .pieces button',2);
+  check(find(lookup+' .id').textContent.includes('104949'),'最终片段未联动查表');
+  await click(studio+' .ends button');
+  await click(studio+' .rules summary');
+  await click(studio+' .rank-list button',1);
+  check(!!find(studio+' .node.preview'),'候选规则应高亮两个片段');
+  await click(studio+' .apply');
+  await click(studio+' .lens summary');
+  await click(studio+' .letters button',1);
+  await click(studio+' .octets button',2);
+  check(find(studio+' .assembly').textContent.includes('U+8BED'),'语的 UTF-8 解码错误');
 
-  const outline = all('nav[data-article-outline] a');
-  check(outline.every(link => document.getElementById(decodeURIComponent(link.hash.slice(1)))), '本页目录有无效锚点');
-  check(document.documentElement.scrollWidth === innerWidth, '整页发生横向溢出');
+  await click('.presets button',3);
+  const map = find('.map-scroll');
+  check(innerWidth < 1024 || map.scrollWidth<=map.clientWidth+1,'桌面预切分示例整图应可见');
+  check(all('.token-result .cut').length===4,'正则预切分线应保留');
+  await click('.presets button',5);
+  check(all('.threads path').length===2,'罕见字应有两条连接线');
+  await click('.token-result button',1);
+  check(find('.byte-ruler .active').textContent==='98','应能查看不完整字符的最后一个字节');
+  check(!!find(lookup+' .unsampled'),'无权重样本时应只显示查表地址');
+
+  const routes = find('figure.routes');
+  const fold = routes.closest('details');
+  fold.open = true;
+  routes.scrollIntoView({ block:'center' }); await wait(400);
+  await click('.routes .inputs button',4);
+  for (let m=0; m<4; m++) {
+    await click('.routes .method',m);
+    check(!!find('.routes .line.active .segment[aria-pressed=true]'), '切分方法 '+m+' 没有选中片段');
+  }
+  await click('.routes .matrix button',1);
+  check(find('.routes .attention').textContent.includes('第 2 行'), '第二个位置的遮罩错误');
+  fold.open = false;
+  await click('details.compare summary');
+  await click('details.compare .orders button',1);
+  check(find('details.compare .cut code').textContent.includes('ab'), '教学规则顺序切换失败');
+  await click('details.compare summary');
+
+  const advanced = find('#bpe-advanced').closest('details.aside');
+  advanced.open = true;
+  advanced.scrollIntoView(); await wait(350);
+  await click('.extra button',1);
+  await click('#bpe-advanced .ends button',1);
+  check(all('#bpe-advanced .pieces button').length===3,'U+20000 进阶回放应得到三个 token');
+  advanced.open = false;
+  for (const item of all('.predict')) {
+    const island = item.closest('astro-island');
+    item.scrollIntoView({ block:'center', behavior:'instant' });
+    for (let attempt=0; island.hasAttribute('ssr') && attempt<50; attempt++) await wait(60);
+    check(!island.hasAttribute('ssr'), '可视区内的预测题没有完成水合');
+    const quiz = island.querySelector('.predict');
+    quiz.querySelector('.options button').click();
+    await wait(250);
+    check(!!quiz.querySelector('.explain'), '预测题没有揭晓：' + quiz.querySelector('.prompt').textContent);
+    quiz.querySelector('.again')?.click();
+  }
+  const outline = all('nav[data-article-outline] a').find(a => a.offsetWidth>0) ?? find('.inline-toc a');
+  if (outline) {
+    if (outline.closest('details')) outline.closest('details').open=true;
+    outline.click(); await wait(180);
+    check(!!document.getElementById(decodeURIComponent(location.hash.slice(1))),'章节导航错误');
+  }
+  check(document.documentElement.scrollWidth===innerWidth,'整页发生横向溢出');
   return { fail };
 }

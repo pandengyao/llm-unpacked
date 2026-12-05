@@ -1,199 +1,136 @@
 ---
-title: Tokenizer：从整词到子词和字节
-question: 为什么同样的「世界」，有的分词器切成四块，有的只切成一块？
-takeaway: 分词在覆盖范围、序列长度和词表大小之间取舍。整词与字符把单位预先定好，子词从语料里学边界。字节级 BPE 从 UTF-8 的 256 种字节值出发，用固定规则合并成片段。模型收到的是这些片段在对应词表里的编号。
+title: BPE 分词：一句话怎样变成 11 个编号
+question: Qwen3 为什么把“我喜欢吃苹果。Tokenization is unbelievably useful.”切成 11 块？
+takeaway: 分词把文本变成一串编号，每个编号是嵌入矩阵的一个行号。字节级 BPE 从 256 个字节出发，训练时一轮轮把当前最常见的相邻一对合成新 token，留下一张有先后顺序的规则表。切新文本时不再数次数，只按这张表的先后重放合并，而且只在预切分划出的块内合并。规则越多，序列通常越短，代价是词表和嵌入矩阵越大。
 tags: [模型内部, 输入]
 ---
-import '../../../components/widgets/tokenizer/tokenizer-page.css';
 import TkFigure from '../../../components/common/TkFigure.astro';
-import UnigramPaths from '../../../components/widgets/tokenizer/UnigramPaths.svelte';
-import ToyBpe from '../../../components/widgets/tokenizer/ToyBpe.svelte';
-import SegmentationDiagram from '../../../components/widgets/tokenizer/SegmentationDiagram.astro';
-import EncodingComparison from '../../../components/widgets/tokenizer/EncodingComparison.svelte';
-import TokenizerWorkbench from '../../../components/widgets/tokenizer/TokenizerWorkbench.svelte';
-import TutorialComparison from '../../../components/widgets/tokenizer/TutorialComparison.svelte';
-import TutorialReplay from '../../../components/widgets/tokenizer/TutorialReplay.svelte';
 import Predict from '../../../components/common/Predict.svelte';
+import TokenizerWorkbench from '../../../components/widgets/tokenizer/TokenizerWorkbench.svelte';
 
-点「人工智能」或「🙂 表情」，三套编码会对齐到同一组字节。默认的「世界」在 GPT-2 占四个位置，在 `o200k_base` 只占一个。**分词决定模型在什么单位上读取、计算和生成。** 先把位置分得太粗和太细的情况摆在一起，再看分词器怎么学习中间的边界。
+你输入的是文字，模型接收的是一串编号。把文字切成片段并映射成编号，就是分词（tokenization），做这件事的程序叫分词器（tokenizer）。
+
+这句话有 43 个字符，切完是 11 块。注意三件事：“我喜欢”三个字手拉手成了一块；“吃”孤零零一块；英文单词 Tokenization 和 unbelievably 都被从中间劈开，而且劈在一个相当不讲道理的位置——`Token|ization`，`unbelie|vably`。
+
+11 个编号，109366、99405、104167……这些数又是从哪冒出来的？要回答这两个问题，得先回到最开头：把文字变成数字，到底该按多大的单位切？
 
 ## 切多细？
 
-| 基本单位 | 同一句 `play replay playing` | 位置数 |
-| :-- | :-- | --: |
-| 整词 | `[play] [replay] [playing]` | 3 |
-| 字符 | `[p][l][a][y] [r][e][p][l][a][y] [p][l][a][y][i][n][g]` | 17 |
-| 子词 | `[play] [re][play] [play][ing]` | 5 |
+最直接的想法是选一种单位，给每种可能的单位发一个编号。听起来天经地义，但单位一旦选定，麻烦就跟着来了。
 
-这是教学词表，空格只作分隔。假设整词词表里只收了 `play`，另外两个词就可能都变成 `<unk>`。字符切法保留了已覆盖字符的拼写，但模型要读 17 个位置。子词方案把三个词里的 `play` 放到同一个词表项里，这个例子只用 5 个位置。真实子词也可能只是拼写里常见的一截。
+<TkFigure id="fig2" label="图 2　同一句话的四种切法" />
 
-<details class="aside">
-<summary>同一句中英混合文本的四种切法</summary>
+按字节切，词表只要 256 项，什么文本都能表示——代价是这句话散成了 57 个 token。这有个很实际的后果：token 越多，模型要处理的位置就越多，算得越慢、越占显存；同样大的上下文窗口，切得越碎，能塞进去的原文越少。换句话说，按字节切等于给模型戴上一副很厚的眼镜，每个字都要拆成零件才看得见。
 
-<TkFigure id="fig2" />
+按词切呢？这句话只要 10 个 token，比 BPE 还省。但词表得收下所有可能出现的词，run、runs、running 各占一个坑；新词、错别字、人名、代码标识符总有漏网的，漏了就只能顶一个“未知词”编号，原文的区别直接丢掉。中文还更麻烦——没有空格，按词切之前得先做一次中文分词，等于在翻译之外又外包了一道翻译。
 
-</details>
+两头都堵死了，那就走中间：**常见的串合成一个 token，少见的串拆成几个小块，最细到一个字节。** 这句话被切成 11 块，和按词切差不多短，又永远不需要“未知词”这个补丁。这条路叫 BPE。
 
-## 从整词到子词
+那么问题来了：哪些串算“常见”？该拆到什么程度？BPE 的回答很干脆：别猜，去数。开始数之前，先定下最小的单位。
 
-| 时间 | 做法 | 变化 |
-| :-- | :-- | :-- |
-| 1994 | [BPE 数据压缩](https://jacobfilipp.com/DrDobbs/articles/CUJ/1994/9402/gage/gage.htm) | 反复替换高频相邻字节对。 |
-| 2012 | [WordPiece](https://research.google/pubs/japanese-and-korean-voice-search/) | 从数据学习介于字与词之间的片段，用于日语和韩语语音搜索。 |
-| 2016 | [字符级 BPE](https://aclanthology.org/P16-1162/) | 把相邻合并用于神经机器翻译的子词切分，解决罕见词。 |
-| 2018 | [Unigram](https://aclanthology.org/P18-1007/) 与 [SentencePiece](https://aclanthology.org/D18-2012/) | 概率模型给切分路径打分，工具支持直接从原始句子训练。 |
-| 2019 | [GPT-2](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) | 结合正则预切分与字节级 BPE。 |
-| 2021 起 | [ByT5](https://arxiv.org/abs/2105.13626) 与 [BLT](https://arxiv.org/abs/2412.09871) | 直接处理字节，或按输入动态决定如何将字节分组。 |
+## 起点：256 个字节
 
-BPE、WordPiece 和 Unigram 决定**怎么切**。字符和字节决定**从什么单位起步**。SentencePiece 可以从原始文本训练 BPE 或 Unigram，还能把空格显式写成 `▁`。如果配置已经把连续空格折叠，解码还原的是规范化后的文本。
+文本存进计算机，本来就是一串字节。常用的编码 UTF-8 规定：英文字母占 1 个字节，常用汉字占 3 个，大多数 emoji 占 4 个。
 
-<span id="训练反复合并最常见的一对"></span>
-## BPE 怎样学规则
+<TkFigure id="fig3" label="图 3　字符拆成 UTF-8 字节" />
 
-每点一次「下一步」，给这份小语料多学一条规则，同时用已经学到的规则重新切 `lowest`。上下两组保持字母位置对齐，合并时看哪条边界消失。
+你可能会问：为什么不直接从字符开始，省掉拆字节这一步？因为“字符”这个起点比它看起来贵。只收训练语料里见过的字符，没见过的字就表示不了；预先收下所有字符，起点就是十几万项（Unicode 已经收录超过 15 万个字符），而且每年还在长。字节只有 256 种，不用提前列全谁，任何 UTF-8 文本都拆得开。
 
-<ToyBpe client:visible={{ rootMargin: "400px" }} />
+代价是开头很难看：一个汉字一开始要占 3 个 token，比按字符切还长。这就像新员工入职，先给你一套最细的螺丝刀——难看，但什么都能拧。接下来该让哪些字节先合起来？
 
-起点共有 $5\times3+2\times5+6\times3=43$ 个片段。`l + o` 在 `low` 和 `lower` 中各出现一次，按词频加权是 7 次。`o + w` 也是 7 次，这个例子按首次出现的顺序处理平局。第一轮得到 `lo`，第二轮就要数新的相邻对 `lo + w`。训练从字母表 `a–z` 出发，每个词独立计数。
+## 训练：反复合并最常见的一对
 
-<span id="切新文本按规则的顺序重放"></span>
-### 编码时查规则顺序
+有了 256 个起点，接下来要决定往词表里加什么。
 
-假设先学到 `b + c → bc`，后学到 `a + b → ab`。输入 `[a][b][c]` 时，两对争用中间的 `b`。BPE 先用排名靠前的规则，得到 `[a][bc]`，此时 `a + b` 已经用不上了。编码过程中对输入查规则优先级，频率只在训练时统计。一次规则在同一段内可合并多处，重叠的两处只能合其中一处。
+先弄清一件事：这里训练的是分词器，学的是合并规则。语言模型还没影呢，没有任何 token 学到向量。BPE 干的事朴素到有点好笑——数一数语料里哪两块最常挨在一起，把它们合成一块，记下来；然后再数，再合并。像小孩子玩积木，先把最常拼在一起的两块粘死。
 
-<details class="aside">
-<summary>进阶例子 八轮手算与 Qwen3 英文轨迹</summary>
+真实语料大得多。我们先用四个词的小语料手算一遍，八轮合并，一张表看完：
 
-<TkFigure id="fig4" label="八轮训练示意" />
-<TkFigure id="fig5" label="另一份语料的 lowest 与 Qwen3 的英文编码" />
+<TkFigure id="fig4" label="图 4　在小语料上训练 BPE" />
 
-</details>
+为了看得清楚，这里做了三个简化：从字母而不是字节开始；只数每个词内部的相邻对，不跨词（真实分词器靠后面要讲的预切分划这个边界）；学满 8 条规则就停（真实训练也是事先定好词表大小，学够了收工）。
 
-## WordPiece 与 Unigram
+看最右边那列“语料剩几块”：每合并一处，语料就少一块。第 1 轮 e+s 出现 9 次，语料从 79 块掉到 70 块；第 8 轮 dest 只出现 3 次，就只掉 3 块。所以挑出现次数最多的一对，通常就是让这一步缩得最多的那一对。
 
-还是用 `abc`，给词表同样留出 `ab`、`bc` 两种片段。三种方法把答案定在不同的地方。
+要注意“通常”两个字。重叠的情况会少掉一点——aaa 里两对 aa 是重叠的，不能同时合；而且这一步挑得最狠，不代表整盘棋最后块数最少。这是一种贪心策略：每一步只看眼前，不回头。BPE 本来就是个数据压缩算法（Gage，1994），压缩嘛，贪一点也无妨；后来才被人拿来切词（Sennrich 等，2016）。
 
-| 方法 | 怎么选 | 示例结果 |
-| :-- | :-- | :-- |
-| BPE | 按已有合并规则的优先级 | `[a][bc]` |
-| WordPiece（BERT） | 从左开始取词表中最长匹配 | `[ab][##c]` |
-| Unigram | 找出片段概率乘积最大的完整路径 | `[a][bc]` |
+训练留下的是**一张有先后顺序的规则表**。新合出来的符号按学到的先后领编号。Qwen3 也一样：256 个字节占 0–255 号，第 n 条规则合出的 token 就是 255 + n 号。分词器文件 tokenizer.json 里，`merges` 存的是这张规则表，`vocab` 存的是编号。
 
-BERT 先查 `abc`，未命中后取 `ab`，再查词中片段 `##c`。删掉 `##c` 后，贪心算法不会回头试仍可行的 `[a][##bc]`，整个预切分单元得到 `[UNK]`。训练词表和编码策略是两件事。查看 [BERT 源码](https://github.com/google-research/bert/blob/master/tokenization.py)。
+规则表有了。拿到一段训练时压根没见过的文本，该怎么用它来切？
 
-拖动整段 `abc` 的概率，观察哪条路径变粗。概率越过 **0.0336**，最优答案会从两块换成一块。
+## 切新文本：按规则的顺序重放
 
-<UnigramPaths client:visible={{ rootMargin: "400px" }} />
+切新文本的时候，不再数次数，只查表。方法只有一条：**在当前所有相邻对里，找排名最靠前的那条规则，合并；然后再找，直到没有能用的规则。**
 
-<details class="aside">
-<summary>查看四条路径的手算与 Viterbi</summary>
+为什么不挑最长的片段，或者干脆找一种 token 最少的切法？因为两个能合并的相邻对可能共用中间一块，先合哪边，会改变后面还能合什么。按训练时的先后来定优先级，就是把训练时的那套合并顺序原样搬过来。同一规则在好几处都能用时，从左往右合并，重叠的两处不能同时合（Qwen3 把 aaaaa 切成 aaaa 和 a）。规则定死以后，同一段输入每次切出来都一样——这一点对模型很重要，切法要是每次都变，模型就学不到稳定的东西。
 
-默认 `abc` 的概率是 0.020，四条候选路径的分数如下。
+先切一个语料里没有的词 lowest，再换成一个长单词：
 
-| Unigram 路径 | 分数 |
-| :-- | --: |
-| `[a][b][c]` | $0.12\times0.10\times0.08=0.00096$ |
-| `[ab][c]` | $0.05\times0.08=0.004$ |
-| `[a][bc]` | **$0.12\times0.28=0.0336$** |
-| `[abc]` | $0.02$ |
+<TkFigure id="fig5" label="图 5　按规则表切新文本" />
 
-这些是教学概率，剩余 $0.35$ 分给与本例无关的片段。整块 `abc` 最短，得分最高的路径却有两块。
+lowest 从没在语料里出现过，但 low 和 est 都学过，于是被切成 low + est 两块。BPE 处理新词的办法就这么简单：拆成学过的片段，实在没规则可用，就停在单个字节。
 
-设 $D[i]$ 为切完前 $i$ 个字符能得到的最高分数，每个位置只保留最佳前驱，到终点再回溯。
+unbelievably 停在 unbelie + vably，原因也在这里：规则只记录训练时哪一对先合并，它不懂构词法，不知道 un- 是个前缀、-ably 是个后缀，所以不会按 un / believ / ably 来拆。分词器不是语言学家，它只是个记性很好的复读机。
 
-$$
-\begin{aligned}
-D[0]&=1,\quad D[1]=0.12\\
-D[2]&=\max(0.12\times0.10,0.05)=0.05\\
-D[3]&=\max(0.004,0.0336,0.02)=0.0336
-\end{aligned}
-$$
+还有一件事值得留意：每一步用到的规则，排名都不会比上一步更靠前（同一条规则可以连用几次）。换句话说，切新文本就是把训练时合成这些片段的过程，按原来的顺序再走一遍。
 
-训练时四条路径的分数总和是 0.05856。`[a][bc]` 的后验权重约为 57.4%，为 `a` 和 `bc` 的预期计数各增加约 0.574。Unigram 重复估计概率，并逐步删除对语料似然影响较小的候选片段。参见 [Kudo 的训练算法](https://aclanthology.org/P18-1007.pdf)。
-
-</details>
-
-<span id="起点256-个字节"></span>
-## 为什么从 UTF-8 字节开始
-
-<SegmentationDiagram kind="utf8" />
-
-`🙂` 的 Unicode 码点是 `U+1F642`，UTF-8 有四个字节。GPT-2 合并了两次，得到两个 token。每一块单独都解码不出这个字符，拼回 `F0 9F 99 82` 才可以。**字节是一段原始数据，token 是规则决定的片段，ID 是片段在词表里的编号。**
-
-UTF-8 只用 256 种单字节值，保留它们就能覆盖任意合法的 Unicode 文本。以字节为起点叫**字节级 BPE**。以字符或子词起步、仅在片段无法表示时拆成字节，则是另一种机制，[SentencePiece 的字节回退](https://github.com/google/sentencepiece/blob/master/src/sentencepiece_model.proto)。
-
-<details class="aside">
-<summary>更多字符与罕见字的实际切分</summary>
-
-<TkFigure id="fig3" label="常见符号的 UTF-8 字节" />
-<EncodingComparison input="龘" showBytes />
-<TkFigure id="fig9" label="Qwen3 的空格、字母与生僻字" />
-
-</details>
+不过到这里还差一步。要是把整句话直接交给这个过程，句号可能和前面的字母粘在一起，空格也可能和前后词拼出各种乱七八糟的组合。所以真实的分词器在合并之前，会先给句子下几刀。
 
 ## 合并之前，先预切分
 
-下方是 [GPT-2](https://github.com/openai/gpt-2/blob/master/src/encoder.py) 对 `Hello, 世界! 👋` 的实际结果，共 10 个 token。`␣` 表示空格。
+<TkFigure id="fig6" label="图 6　预切分，再在块内合并" />
 
-<SegmentationDiagram kind="pretokens" />
+预切分用的是一个正则表达式。在这之前，Qwen3 还会先做一次 Unicode NFC 规范化——同一个字符在 Unicode 里有时有两种写法，比如 é 可以是一个字符，也可以是 e 加一个组合重音符，规范化会把它们统一。正则划出来的**预切分块**只是合并的范围，还不是最终的 token。跟这句话有关的规则是：一串字母（汉字也算字母）前面可以带一个既不是字母、也不是数字或换行的字符，比如空格；数字一次只匹配一位；连在一起的标点另算一块。正则还单独处理英语的 's、'll 这类缩写和各种空白。BPE 只在每个预切分块内部合并。
 
-GPT-2 整段编码 `Hello world` 得到 `[15496, 995]`。把 `Hello␣` 和 `world` 分开编码再拼接，会得到 `[15496, 220, 6894]`。空格可以和后面的词共用一个编号，先把它们切开就失去了这次合并的机会。
+这一刀挡掉了很多不该有的组合。比如 dog. 会先分成 dog 和句号两块，词表里就不会出现“dog.”“dog!”“dog?”，dog 不必和每种标点各学一遍。
 
-<details class="aside">
-<summary>Qwen3 如何把完整例句切成 11 个 token</summary>
+但别以为标点就总被单独隔开。这句话里的“。”符合“字母串前面带一个字符”的条件，和 Tokenization 进了同一块。进同一块只是**允许**合并；规则表里没有能把“。”和后面字母合起来的规则，所以它最后还是自己一个 token。允不允许合并，和实际上合没合并，是两件事。
 
-<TkFigure id="fig1" label="完整句子的 token 与编号" />
-<TkFigure id="fig6" label="预切分与最终结果" />
+反过来更狠：边界一旦划下，跨边界的组合再常见也合不起来。数字一位一块，所以 2026 永远是 4 个 token，规则表里学不到“2026”这个 token——哪怕它在你语料里出现了几百万次。
 
-Qwen3 先做 NFC 规范化，例如将 `e` 加组合重音统一成 `é`。这个模型的正则在普通文本中把连续数字逐位切开。进入同一预切分块只是允许两段合并，最终能否连在一起还要看词表中的规则。
+到这里，还有一个问题没回答：规则表到底要学多长？Qwen3 学了 151,387 条。少学一些会怎样？
 
-</details>
+## 规则越多，切得越粗
 
-<span id="规则越多切得越粗"></span>
-<span id="回到这-11-个数字"></span>
-## 从 Token ID 到模型计算
+<TkFigure id="fig7" label="图 7　可用规则条数与 token 数" />
 
-首屏切换到「人工智能」时，同样是字节级 BPE，三种编码分别占 8、5、2 个位置。编码之间的语料、预切分和合并规则可能都不同。比较的是三份已发布编码的结果，单靠词表大小推不出任意输入的 token 数。数据来自 [tiktoken 的公开配置](https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py)。
+上面这条曲线，横轴是可用的规则条数，纵轴是这句话切出多少个 token。规则一条不用，57 个字节就是 57 个 token；全都放开，降到 11 个。这条曲线不是随手画的示意，是拿这句话自己的 57 个字节、46 条用到的规则真算出来的。
 
-<TkFigure id="fig8" label="Qwen3-0.6B-Base 的四条实际嵌入行" />
+天下没有免费的午餐。每多一条规则，词表就多一项，模型的嵌入矩阵就多一行，输出端给每个 token 打分的计算也多一份。Qwen3-0.6B 的嵌入矩阵有 151,936 行、1024 列，约 1.56 亿个参数，占了全部参数的 26%（它的输出层和嵌入层共用这个矩阵）。模型越小，词表占的比例越吓人——所以词表大小从来不是“越大越好”，而是在序列长度和参数量之间做买卖。
 
-模型用 ID 查询嵌入矩阵的对应行，再在序列位置之间计算注意力。一次全局因果注意力中，长度 $N$ 对应 $N(N+1)/2$ 个可见查询–键位置对。从 2,000 个 token 降到 1,500，位置对从 2,001,000 降到 1,125,750，约为原来的 56.3%。这是位置对数，实际运行耗时还取决于模型、内核和硬件。
+切分的账算清了。这些编号进了模型，又是怎么用的？
 
-词表从 50,000 扩到 100,000，若向量维度是 4,096，输入嵌入矩阵就多出 2.048 亿个参数。把常见串切得更短，可以省下序列计算，扩大词表时也要为输入嵌入和输出打分留预算。
+## 回到这 11 个数字
 
-<details class="aside">
-<summary>查看 Qwen3 规则数曲线与嵌入矩阵尺寸</summary>
+分词的结果是一串编号。编号本身没有任何含义，它只是一个行号：模型拿 104167 去取嵌入矩阵的第 104167 行，得到“苹果”的向量。
 
-<TkFigure id="fig7" label="预先学到的规则对同一句话的影响" />
+<TkFigure id="fig8" label="图 8　编号就是嵌入矩阵的行号" />
 
-Qwen3-0.6B-Base 有 256 个基础字节、151,387 个合并项和 22 个直接添加的标记，合计 151,665 个词表项。嵌入矩阵有 151,936 行、1,024 列，输入与输出共享这组权重，最后 271 行没有对应词表项。权重在语言模型训练时学到，分词器只负责切分和编号。
+0–255 号是基础字节；256–151,642 号是合并出来的 token，在这一段里编号越小，说明对应的规则学得越早。这些行里的数值是另一种训练的产物——训练语言模型时学出来的，跟分词器训练没有半点关系。分词器只决定怎么切、编几号；向量怎么长，是模型自己的事。
 
-</details>
+所以分词器和模型必须配套：同一个编号，换一个分词器就可能指向另一个 token，模型取到的那一行就完全不对了。这也是为什么微调、部署时分词器文件要跟着模型一起走，不能随手换。
+
+Qwen3-0.6B-Base 从 151,643 号起直接添加了 22 个特殊 token，例如 `<|endoftext|>`、`<|im_start|>` 和 `<|im_end|>`。分词器遇到这些标记会整体识别。嵌入矩阵有 151,936 行，其中最后 271 行没有对应的 token。
+
+模型的输入单位是 token，不是字母，也不是汉字。这个差别会怎样体现在空格、数字、生僻字上？
+
+<TkFigure id="fig9" label="图 9　token 不是字：四组实际切分" />
+
+同一个 is，前面带不带空格，是两个完全不同的编号；strawberry 被切成 str + aw + berry，所以模型数不清它有几个 r 一点都不奇怪——它看到的本来就不是字母。生僻字“龘”干脆拆成了两个字节，因为规则表里还没学会它。
+
+回头看开头那 11 块，现在每个细节都说得通了：规则表里有一串规则，能把“我喜欢”的 9 个字节一步步合成一个 token；没有哪条规则能把“吃”和左右的块合起来；unbelievably 停在 unbelie + vably，因为再往下没有能用的规则了。BPE 不按语法切，也不按词义切，它保存的只是训练时一轮轮学到的合并规则——每一轮都在当时的切分上挑出现最多的一对；切新文本时不再数次数，只按这张表的先后合并。
 
 ## 用自己的句子试试
 
-点一个预设或输入自己的文本。点 token 可看 ID、起止字节和原始 UTF-8。下方可用当前输入回放真实 Qwen3 合并，或与多语 BERT 对照。
+下面输入任意一段文字，看看 Qwen3 把它切成哪些 token、每个编号是多少，以及每个 token 由哪几个字节拼成。多试几个：中文、英文、数字、emoji、代码，感觉会完全不同。
 
 <TokenizerWorkbench client:visible={{ rootMargin: "400px" }} />
 
-<details class="aside" data-instant>
-<summary>逐步回放 Qwen3 的真实合并规则</summary>
+<details class="aside">
+<summary>这一页的数据从哪来</summary>
 
-<TutorialReplay client:load />
+图 2 里按字符、按词的两种切法是手工切的；图 4 的小语料和图 5 里 lowest 的切分是手算的；其余所有切分、规则排名和编号都由 Qwen3-0.6B-Base 的 tokenizer.json 算出，生成脚本逐条核对过它们和分词器的实际输出一致。图 8 的向量取自同一模型的权重。
 
-</details>
-
-<details class="aside" data-instant>
-<summary>对比 Qwen3 BPE 与多语 BERT WordPiece</summary>
-
-<TutorialComparison client:load />
+参考：P. Gage, "A New Algorithm for Data Compression", C Users Journal, 1994；R. Sennrich, B. Haddow, A. Birch, "Neural Machine Translation of Rare Words with Subword Units", ACL 2016（arXiv:1508.07909）；A. Radford 等, "Language Models are Unsupervised Multitask Learners", 2019（GPT-2，字节级 BPE）。
 
 </details>
-
-<Predict client:visible={{ rootMargin: "300px" }} prompt="两个片段一旦被正则分到不同的段，增加合并规则能把它们合成一个 token 吗？" options={['可以，取决于这对片段有多常见', '不能，BPE 只在段内合并']} answer={1} explain="增加规则只能改变各段内部的切法。想改变段间边界，要改变预切分本身。" />
-
-## 固定词表之外
-
-[ByT5](https://arxiv.org/abs/2105.13626) 直接让模型处理字节，省去子词词表，同时需要读更长的序列。[Byte Latent Transformer](https://arxiv.org/abs/2412.09871) 会根据下一个字节的预测熵将输入划成大小不同的组，把主要计算放在组上。
-
-固定词表给「哪些字节可以共用一个模型位置」提前定好了规则。动态分组把决定留给当前输入。两条路线都要在覆盖范围和序列计算之间做取舍。
