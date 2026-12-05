@@ -64,3 +64,32 @@ test('Aligned character and token lanes fit common presets without losing split-
     if (input==='龘') assert.equal(map.links.length, 2);
   }
 });
+
+test('Teaching BPE counts weighted pairs and applies the learned rules to a new word', async () => {
+  const { frames } = await import('../../src/components/widgets/tokenizer/toy-bpe.ts');
+  assert.deepEqual(frames.map(frame => frame.total), [43, 36, 29, 23, 17]);
+  assert.deepEqual(frames.slice(1).map(({ rule }) => [rule.left, rule.right, rule.count]), [
+    ['l','o',7], ['lo','w',7], ['n','e',6], ['ne','w',6],
+  ]);
+  assert.deepEqual(frames.map(frame => frame.encoding.join('|')), [
+    'l|o|w|e|s|t', 'lo|w|e|s|t', 'low|e|s|t', 'low|e|s|t', 'low|e|s|t',
+  ]);
+});
+
+test('Published byte-level encodings preserve complete inputs and exact comparison IDs', () => {
+  const data = JSON.parse(read('../../src/data/tokenizer-evolution.json'));
+  assert.deepEqual(data.encodings, ['gpt2', 'cl100k_base', 'o200k_base']);
+  assert.deepEqual(Object.values(data.examples).map(rows => rows.map(row => row.length)), [
+    [4, 3, 1], [8, 5, 2], [2, 2, 1], [2, 2, 2],
+  ]);
+  assert.deepEqual(data.examples['世界'].map(row => row.map(token => token.id)), [
+    [10310, 244, 45911, 234], [3574, 244, 98220], [28428],
+  ]);
+  assert.deepEqual(data.gpt2Pretoken.chunks.map(({text, tokens}) => [text, tokens.length]), [
+    ['Hello',1], [',',1], [' 世界',5], ['!',1], [' 👋',2],
+  ]);
+  assert.deepEqual(data.examples['🙂'][0], [{ id: 8582, hex: 'f09f' }, { id: 25081, hex: '9982' }]);
+  for (const [input, rows] of Object.entries(data.examples)) {
+    for (const row of rows) assert.equal(row.map(token => token.hex).join(''), hexBytes(input), input);
+  }
+});

@@ -1,0 +1,57 @@
+---
+import data from '../../../data/tokenizer-evolution.json';
+
+interface Props { kind: 'utf8' | 'pretokens' }
+const { kind } = Astro.props;
+const titles = {
+  utf8: 'GPT-2 把微笑 emoji 切成两个 token 的逐步结果',
+  pretokens: 'GPT-2 对中英混合文本的预切分',
+};
+const smile = data.examples['🙂'][0];
+const mergeRows = [
+  { name: 'UTF-8 字节', pieces: ['F0', '9F', '99', '82'], sizes: [1, 1, 1, 1], joined: -1, note: 'U+1F642' },
+  { name: '第一次合并', pieces: ['F0 9F', '99', '82'], sizes: [2, 1, 1], joined: 0, note: '排名 8326' },
+  { name: '第二次合并', pieces: ['F0 9F', '99 82'], sizes: [2, 2], joined: 1, note: '排名 24825' },
+  { name: 'Token ID', pieces: smile.map(piece => String(piece.id)), sizes: smile.map(piece => piece.hex.length / 2), joined: -1, note: '2 个 token' },
+];
+---
+<figure class="segmentation" aria-label={titles[kind]}>
+  {kind === 'pretokens' ? <>
+    <div class="segment-line">
+      {data.gpt2Pretoken.chunks.map(chunk => <div class="segment">
+        <code>{chunk.text.replaceAll(' ', '␣')}</code><span>{chunk.tokens.length} token</span>
+      </div>)}
+    </div>
+    <figcaption>每框为一个预切分段。框之间的边界在合并后依然存在。</figcaption>
+  </> : <>
+    <div class="merge-rows">
+      {mergeRows.map(row => <div class="merge-row">
+        <span>{row.name}</span>
+        <div class="merge-lane">
+          {row.pieces.map((p, i) => <code class:list={{ touched: i === row.joined }} style={`grid-column:span ${row.sizes[i]}`}>{p}</code>)}
+        </div>
+        <span class="note">{row.note}</span>
+      </div>)}
+    </div>
+    <figcaption>GPT-2 官方合并表实测。规则排名从 0 开始，和 token ID 分别记录。</figcaption>
+  </>}
+</figure>
+
+<style>
+  .segmentation { margin: 1.25rem 0; padding: clamp(.75rem,2.5vw,1.35rem); border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--surface); font: .87rem/1.5 var(--font-ui); }
+  figcaption { color: var(--soft); font-size: .83rem; margin-top:.75rem; }
+  .segment-line { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .segment { display:grid; justify-items:center; gap:.14rem; min-width:4.2rem; padding:.35rem .5rem; border:1px solid var(--rule); border-inline-start:2px solid var(--fig-soft); background:var(--diagram-bg); border-radius:var(--r-sm); }
+  .segment code { color:var(--ink); }
+  .segment span { color:var(--soft); font-size:.77rem; }
+  .merge-rows { display:grid; gap:.35rem; }
+  .merge-row { display:grid; grid-template-columns:6.2rem minmax(0, 1fr) 6.5rem; align-items:center; gap:.45rem; color:var(--ink); }
+  .merge-lane { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.22rem; }
+  .merge-lane code { display:grid; place-items:center; min-height:2.2rem; border:1px solid var(--fig-line); border-radius:var(--r-sm); background:var(--diagram-bg); color:var(--ink); white-space:nowrap; padding:0 .1rem; }
+  .merge-lane .touched { border-color:color-mix(in srgb,var(--c-obj-1) 56%,var(--fig-line)); background:color-mix(in srgb,var(--c-obj-1) 14%,var(--surface)); font-weight:650; }
+  .note { font: .77rem var(--font-code); text-align:end; color:var(--soft); }
+  @media(max-width:36rem) {
+    .merge-row { grid-template-columns:1fr auto; gap:.25rem .4rem; }
+    .merge-row .merge-lane { grid-row:2; grid-column:1 / -1; }
+  }
+</style>
